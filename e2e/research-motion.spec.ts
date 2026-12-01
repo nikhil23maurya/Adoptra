@@ -37,7 +37,7 @@ test('observable searches and sources animate as they arrive and stop on cancell
   await expect(page.getByText('Waiting for search updates',{exact:true})).toBeVisible();
   await expect(page.getByTestId('research-search')).toHaveCount(0);
   await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','research-orbit');
-  await expect(page.locator('.intelligence-map path').first()).toHaveCSS('animation-name','research-path');
+  await expect(page.locator('.intelligence-map path').first()).toHaveCSS('animation-name','adoptra-evidence-flow');
   job.activities!.push(activity({id:'web-1',kind:'search',state:'running',title:'Web search'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search').first()).toContainText('Query details have not been supplied');
   job.activities![3]=activity({id:'web-1',kind:'search',state:'completed',title:'Web search',query:'team planning software adoption India'});
@@ -75,20 +75,20 @@ test('research failure preserves evidence and reduced-motion mobile keeps all up
   await expect(page.getByTestId('research-search')).toContainText('a long market query');
 });
 
-test('recorded human agents are visible directly in results and reconcile to the saved run',async({page})=>{
+test('optional replay preserves recorded human agents and reconciles to the saved run',async({page})=>{
   test.setTimeout(120000);const p=await ownerProject(page);
   const research=await page.request.post('/api/projects/'+p.id+'/research',{headers:{Origin:origin,'Idempotency-Key':randomUUID()},data:{mode:'sample'}});expect(research.status()).toBe(202);
   const researchJob=await research.json();await expect.poll(async()=>{const r=await page.request.get('/api/jobs/'+researchJob.id);return (await r.json()).status;},{timeout:45000}).toBe('complete');
   const prepared=await (await page.request.get('/api/projects/'+p.id)).json() as Project;
   await page.goto('/app/projects/'+p.id+'/research');
-  await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','complete');
+  await expect(page.getByTestId('research-output')).toBeVisible();await page.getByTestId('research-evidence').locator('summary').first().click();await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','complete');
   await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','none');
   const params={...prepared.params,n:1000,weeks:26,repetitions:2};
   const calculation=await page.request.post('/api/projects/'+p.id+'/simulate',{headers:{Origin:origin,'Idempotency-Key':randomUUID()},data:{params}});expect(calculation.status()).toBe(202);
   const calculationJob=await calculation.json();await expect.poll(async()=>{const r=await page.request.get('/api/jobs/'+calculationJob.id);return (await r.json()).status;},{timeout:60000}).toBe('complete');
   const saved=await (await page.request.get('/api/projects/'+p.id)).json() as Project,result=saved.history.at(-1)!,baseline=result.scenarios.find(s=>s.id==='baseline')!;
   await page.goto('/app/projects/'+p.id+'/growth/'+result.id);
-  const view=page.getByTestId('saved-customer-view'),canvas=view.getByTestId('population-canvas');
+  await expect(page.getByTestId('population-canvas')).toHaveCount(0);await page.getByRole('button',{name:'Replay experiment',exact:true}).click();const view=page.locator('.live-result'),canvas=view.getByTestId('population-canvas');
   await expect(view).toBeVisible();await expect(canvas).toHaveAttribute('data-agents','1000');await expect(canvas).toHaveAttribute('data-mode','population');
   await expect(view.locator('.population-instrument')).toHaveAttribute('data-saved-run','true');
   await view.getByRole('button',{name:'Pause growth',exact:true}).click();const timeline=view.getByLabel('Weeks from the start',{exact:true});await timeline.press('Home');for(let i=0;i<5;i++)await timeline.press('ArrowRight');
@@ -98,6 +98,6 @@ test('recorded human agents are visible directly in results and reconcile to the
   await view.screenshot({path:resolve('output/ui-motion-restoration/customer-agents.png'),style:'.app-header{visibility:hidden}'});
   const account=await (await page.request.get('/api/auth/me')).json();
   writeFileSync(resolve('output/ui-motion-restoration/preview.json'),JSON.stringify({email:account.email,path:'/app/projects/'+p.id+'/growth/'+result.id}));
-  await view.getByRole('button',{name:'Watch customer growth',exact:true}).click();await expect(page).toHaveURL(new RegExp('/live/'+result.id+'$'));
+  await expect(page).toHaveURL(new RegExp('/live/'+result.id+'$'));
   await expect(page.getByTestId('population-canvas')).toHaveAttribute('data-agents','1000');
 });
