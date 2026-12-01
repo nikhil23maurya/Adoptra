@@ -64,3 +64,5 @@
 .upload-zone .upload-icon{margin:14px 0 14px;border-radius:14px}
 .upload-zone p{font:500 11px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#64748b;text-align:center}
 @media(max-width:520px){.upload-zone{padding:40px 16px 24px}.upload-zone::before{letter-spacing:.4px}}
+.intake-tail{margin-top:22px}
+.upload-zone{margin-bottom:18px}
