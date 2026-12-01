@@ -11,4 +11,5 @@ import './auth-panel.css';
 import './research-motion.css';
 import './correction-journey.css';
 import './report-workflow.css';
+import './next-steps.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
