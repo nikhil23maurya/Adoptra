@@ -8,3 +8,65 @@
 @media(max-width:800px){.representative-heading h2{font-size:24px}.simulation-provenance{align-items:flex-start;flex-direction:column;gap:8px;padding:15px 20px}.simulation-provenance>span:last-child{margin-left:0}.research-workspace .intelligence-map{min-height:260px}.intelligence-current-operation strong{font-size:11px}}
 @media(max-width:520px){.representative-heading{padding:0 0 15px}.representative-heading h2{font-size:22px}.representative-heading p{font-size:11px}.representative-experience .workflow-footer{padding:18px 0}.representative-experience .workflow-footer .button{width:100%}.ensemble-description h3{font-size:19px}.plan-provenance{padding:18px}.population-waiting{min-height:220px;padding:20px;text-align:center}.intelligence-current-operation{padding-top:13px}.observed-findings{padding:19px}}
 @media(prefers-reduced-motion:reduce){.intelligence-orbits *,.observed-findings article,.research-findings .business-finding-list>article,.research-activity[data-state=complete] .research-orbit>svg{animation:none!important;opacity:1!important;transform:none!important}}
+
+/* Isolated experience refresh: actual values first, details on demand. */
+[hidden]{display:none!important}
+.experience-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}
+.experience-heading h2{font-size:clamp(23px,3vw,34px);letter-spacing:-.035em;margin:8px 0}
+.experience-heading p{margin:0;font-size:13px;color:#526681}
+.research-output{padding:24px;background:#fff;border:1px solid #dbe5f4;border-radius:18px}
+.experience-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}
+.experience-metrics>div{display:flex;flex-direction:column;gap:7px;padding:20px;background:#f6f9ff;border:1px solid #dce6f6;border-radius:13px;min-width:0}
+.experience-metrics span{font-size:12px;font-weight:600;color:#405675}
+.experience-metrics strong{font-size:clamp(22px,3vw,36px);letter-spacing:-.04em;color:#173fab;font-variant-numeric:tabular-nums}
+.experience-metrics .metric-word{font-size:clamp(20px,2.3vw,29px)}
+.experience-metrics small{font-size:12px;color:#526681;line-height:1.5}
+.experience-facts{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;font-size:12px;color:#435875}
+.experience-facts b{font-weight:650;color:#183f9d}
+.experience-footer,.execution-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 0;flex-wrap:wrap}
+.execution-controls{position:sticky;bottom:0;z-index:3;background:#fff;border-top:1px solid #dce6f6;padding:12px 16px}
+.execution-controls span{font-size:12px;font-weight:600;color:#233d68;margin-right:auto}
+.research-output-findings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.research-output-findings h3{grid-column:1/-1;margin:0;font-size:18px}
+.research-output-findings article{padding:16px;border:1px solid #dce6f6;border-radius:12px;background:#fff}
+.research-output-findings article p{font-size:13px;line-height:1.65;color:#273d5c}
+.research-output-findings a{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:#2348b7}
+.research-output-findings .eyebrow{text-transform:uppercase;color:#3159a6}
+.experience-footer span{font-size:12px;color:#526681}
+.research-is-running .research-body{grid-template-columns: minmax(0,1fr) minmax(210px,260px)}
+.research-is-running .research-operation-rail{grid-column:2;grid-row:1;display:none}
+.research-is-running .research-canvas-column{grid-column:1;grid-row:1;display:flex;flex-direction:column;min-width:0}
+.research-is-running .source-discovery{grid-column:2;grid-row:1}
+.research-is-running .intelligence-map{order:-1;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#e3edff 0,#f6f9ff 58%,#fff 88%)}
+.research-is-running .intelligence-map svg{display:block;width:100%;height:clamp(220px,36vh,390px)}
+.research-is-running .intelligence-map svg>path{stroke:#87a6f1;stroke-width:1.5;stroke-dasharray:5 9;animation:adoptra-evidence-flow 1.6s linear infinite}
+.research-is-running .intelligence-orbits>circle:nth-child(2){stroke:#7fa1f4;animation:adoptra-pulse 2.4s ease-in-out infinite;transform-origin:340px 180px}
+.research-is-running .research-topic-detail,.research-is-running .observed-findings{display:none}
+.research-is-running .research-search-feed{max-height:170px}
+.research-is-running .research-activity{border-top:1px solid #dce6f6}
+.research-is-running .research-orbit{filter:drop-shadow(0 0 8px #8daefc)}
+.research-is-running .research-company-note{display:none}
+@keyframes adoptra-evidence-flow{to{stroke-dashoffset:-28}}
+@keyframes adoptra-pulse{0%,100%{opacity:.45;transform:scale(.95)}50%{opacity:.95;transform:scale(1.08)}}
+.experiment-workspace .representative-experience{margin:8px 0 12px}
+.experiment-workspace .instrument-header{padding:10px 14px}
+.experiment-workspace .simulation-provenance{padding:9px 14px;font-size:11px}
+.experiment-workspace .population-stage{min-height:0;background:radial-gradient(ellipse at center,#e9f1ff,#f8fbff)}
+.experiment-workspace .instrument-telemetry{padding:8px 14px}
+.experiment-workspace .instrument-telemetry>div>strong{font-size:18px}
+.experiment-workspace .population-curve{padding:2px 8px}
+.experiment-workspace .agent-legend{padding:8px 12px;font-size:10px}
+.experiment-workspace .instrument-footer{padding:6px 12px;font-size:10px}
+.experiment-workspace .agent-inspector{background:#f6f9ff}
+.strategy-comparison{margin-top:18px}
+@media(min-width:1000px){
+.experiment-workspace .instrument-layout{grid-template-columns:minmax(0,1fr) 225px}
+.experiment-workspace .population-main{display:grid;grid-template-columns:minmax(0,1fr) 200px;grid-template-rows:auto auto 1fr;align-items:stretch;min-width:0}
+.experiment-workspace .population-stage{grid-column:1;grid-row:1/4}
+.experiment-workspace .instrument-telemetry{grid-column:2;grid-row:1;display:grid;grid-template-columns:1fr;gap:12px;border-left:1px solid #dce6f6}
+.experiment-workspace .population-curve{grid-column:2;grid-row:2;min-width:0}
+.experiment-workspace .instrument-controls{grid-column:1/-1}
+.experiment-workspace .agent-legend{grid-column:1/-1}
+}
+@media(max-width:800px){.experience-metrics,.research-output-findings{grid-template-columns:1fr}.research-output{padding:16px}.experience-heading{align-items:flex-start;flex-wrap:wrap}.research-is-running .research-body{display:flex;flex-direction:column}.research-is-running .source-discovery{width:100%}.research-is-running .research-canvas-column{width:100%}.experience-footer .button{width:100%}}
+@media(prefers-reduced-motion:reduce){.research-is-running .intelligence-map svg>path,.research-is-running .intelligence-orbits>circle:nth-child(2){animation:none!important;transform:none!important}}
