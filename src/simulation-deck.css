@@ -1,0 +1,37 @@
+/* Simulation playback panel: labelled buttons, milestone jumps, speed chips */
+.sim-deck{display:grid;gap:14px;padding:18px 22px 20px;border-top:1px solid #e2eaf6;background:#f8fbff}
+.sim-deck button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.sim-deck button:focus-visible,.sim-deck input:focus-visible{outline:2px solid #1d4ed8;outline-offset:3px}
+.sim-deck button:disabled{opacity:.4;cursor:default}
+.sim-label{font:600 10px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.8px;color:#7589aa}
+.sim-deck-top{display:flex;justify-content:space-between;align-items:center;gap:14px 24px;flex-wrap:wrap}
+.sim-transport{display:flex;gap:8px;flex-wrap:wrap}
+.sim-run,.sim-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;border-radius:14px;font-size:13px;font-weight:650;transition:transform .15s,background .2s,border-color .2s,box-shadow .2s}
+.sim-run{padding:0 22px;background:#1d4ed8;color:#fff;border:0;box-shadow:0 8px 20px rgba(29,78,216,.25);min-width:138px}
+.sim-run:hover:not(:disabled){background:#1a43bd}.sim-run:active:not(:disabled),.sim-btn:active:not(:disabled){transform:scale(.96)}
+.sim-btn{padding:0 15px;background:#fff;border:1px solid #d6e2f5;color:#27406f}.sim-btn:hover:not(:disabled){background:#eef4ff;border-color:#a9c0ee}
+.sim-speed{display:flex;align-items:center;gap:10px}.sim-speed [role=radiogroup]{display:inline-flex;gap:2px;padding:3px;background:#e9f0fb;border-radius:12px}
+.sim-speed button{border:0;background:none;min-width:40px;min-height:38px;padding:0 8px;border-radius:9px;font-size:12px;font-weight:650;color:#5b6f94;transition:background .2s,color .2s,box-shadow .2s}
+.sim-speed button.on{background:#fff;color:#0b1220;box-shadow:0 1px 3px rgba(15,35,80,.16)}
+.sim-timeline{background:#fff;border:1px solid #dbeafe;border-radius:18px;padding:14px 18px 16px;display:grid;gap:10px}
+.sim-timeline-head{display:flex;align-items:baseline;gap:14px}.sim-timeline-head strong{font-size:20px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.sim-timeline-head small{font-size:12px;font-weight:500;color:#8294b3;letter-spacing:0}
+.sim-state{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:650;color:#5b6f94}.sim-state i{width:8px;height:8px;border-radius:50%;background:#9babc1}
+.sim-deck[data-state=running] .sim-state{color:#1d4ed8}.sim-deck[data-state=running] .sim-state i{background:#1d4ed8;animation:sim-pulse 1.2s ease-in-out infinite}
+.sim-deck[data-state=finished] .sim-state{color:#2c7c69}.sim-deck[data-state=finished] .sim-state i{background:#2c7c69}
+.sim-track{position:relative;height:30px}
+.sim-track input{-webkit-appearance:none;appearance:none;position:absolute;inset:0;width:100%;height:30px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+.sim-track input::-webkit-slider-runnable-track{height:10px;border-radius:10px;background:linear-gradient(90deg,#1d4ed8 calc(var(--p)*100%),#dbe6f8 calc(var(--p)*100%))}
+.sim-track input::-moz-range-track{height:10px;border-radius:10px;background:#dbe6f8}.sim-track input::-moz-range-progress{height:10px;border-radius:10px;background:#1d4ed8}
+.sim-track input::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-7px;border-radius:50%;background:#fff;border:3px solid #1d4ed8;box-shadow:0 2px 8px rgba(29,78,216,.3);transition:transform .15s}
+.sim-track input::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid #1d4ed8}
+.sim-track input:active::-webkit-slider-thumb{transform:scale(1.15)}
+.sim-pin{position:absolute;top:0;width:2px;height:30px;margin-left:-1px;pointer-events:none}
+.sim-pin::after{content:"";position:absolute;left:-5px;top:9px;width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid #9bb3e0;transition:background .2s,border-color .2s}
+.sim-pin.hit::after{background:#1d4ed8;border-color:#1d4ed8}
+.sim-jumps{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sim-jumps button{display:inline-flex;align-items:baseline;gap:6px;min-height:36px;padding:0 13px;border-radius:999px;border:1px solid #d6e2f5;background:#f8fbff;font-size:12px;font-weight:650;color:#27406f;transition:background .2s,border-color .2s,transform .15s}
+.sim-jumps button small{font-size:10px;font-weight:500;color:#8294b3}.sim-jumps button:hover{background:#eef4ff;border-color:#a9c0ee}.sim-jumps button:active{transform:scale(.95)}
+.sim-jumps button.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}.sim-jumps button.on small{color:#cfdcfa}
+@keyframes sim-pulse{50%{opacity:.35;transform:scale(.8)}}
+@media(max-width:620px){.sim-deck{padding:14px}.sim-transport{display:grid;grid-template-columns:1fr 1fr;width:100%}.sim-run{grid-column:1/-1}.sim-speed{width:100%;justify-content:space-between}.sim-speed [role=radiogroup]{flex:1}.sim-speed button{flex:1;min-width:0}}
+@media(prefers-reduced-motion:reduce){.sim-state i{animation:none!important}.sim-deck *{transition:none!important}}
