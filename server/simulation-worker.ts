@@ -9,7 +9,7 @@ function awaitWeek(){
   const mode=Atomics.load(gate,0);
   if(mode===2&&Atomics.compareExchange(gate,0,2,0)===2)return;
   if(mode===1){const wake=Atomics.wait(gate,0,1,450);if(wake==='timed-out'&&Atomics.load(gate,0)===1)return;}
-  else if(mode===0)Atomics.wait(gate,0,0);
+  else if(mode===0){parentPort?.postMessage({type:'execution-paused'});Atomics.wait(gate,0,0);}
  }
 }
 try {
