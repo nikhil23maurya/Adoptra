@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { defaultParams, type Params, type Run, type Scenario, type Results } from './types.ts';
 import type {Ensemble} from './activity.ts';
+import type {SimulationEvent} from './simulation-events.ts';
+import {strategyDecision,strategyLabels} from './strategy-policy.ts';
 export const paramsSchema = z.object({
   p: z.number().finite().min(0).max(1), q: z.number().finite().min(0).max(1),
   n: z.number().int().min(20).max(10000), market: z.number().int().min(1).max(1e10),
@@ -41,7 +43,7 @@ export function network(p: Params, seed: number): number[][] {
   }
   return graph.map(s=>[...s]);
 }
-export function simulate(p: Params, seed: number, seeding: 'random'|'hub'='random', trace=false, suppliedGraph?: number[][], baselineInitial=0): Run {
+export function simulate(p: Params, seed: number, seeding: 'random'|'hub'='random', trace=false, suppliedGraph?: number[][], baselineInitial=0,observation?:{experimentId:string;observe:(event:SimulationEvent)=>void}): Run {
   const graph=suppliedGraph??network(p,seed ^ 0x93ab2), decisions=rng(seed ^ 0xc42f9), seedRandom=rng(seed ^ 0x783fa);
   const state = new Uint8Array(p.n); // 0 non-adopter, 1 external, 2 peer, 3 seed
   const adoptionWeek=trace?new Int16Array(p.n).fill(-1):undefined;
@@ -55,6 +57,7 @@ export function simulate(p: Params, seed: number, seeding: 'random'|'hub'='rando
   const check=(week:number)=> {for(const key of Object.keys(milestones)) if(milestones[key]===null&&count/p.n>=Number(key)/100) milestones[key]=week;};
   check(0);
   const series:Run['series']=[{week:0,newAdopters:0,cumulative:count,percentage:count/p.n*100,external:0,peer:0}];
+  observation?.observe({type:'population',experimentId:observation.experimentId,scenario:'baseline',seed,params:p,graph,changes:ids.slice(0,p.initial).map(id=>({id,state:3})),statistics:series[0]});
   const subset=Math.min(p.n,240), frames:number[][]=trace?[Array.from(state.slice(0,subset))]:[];
   for(let week=1;week<=p.weeks;week++) {
     const next:number[]=[], causes:number[]=[]; let ext=0, social=0;
@@ -72,8 +75,10 @@ export function simulate(p: Params, seed: number, seeding: 'random'|'hub'='rando
     if(adoptionWeek)for(const id of next)adoptionWeek[id]=week;
     count+=next.length;external+=ext;peer+=social;check(week);
     series.push({week,newAdopters:next.length,cumulative:count,percentage:count/p.n*100,external:ext,peer:social});
+    observation?.observe({type:'week',experimentId:observation.experimentId,scenario:'baseline',seed,week,changes:next.map((id,i)=>({id,state:causes[i] as 1|2})),statistics:series.at(-1)!});
     if(trace) frames.push(Array.from(state.slice(0,subset)));
   }
+  observation?.observe({type:'representative-complete',experimentId:observation.experimentId,scenario:'baseline',seed,week:p.weeks});
   const edges:[number,number][]=[];
   if(trace) for(let i=0;i<subset;i++) for(const j of graph[i]) if(j<subset&&i<j&&edges.length<1600)edges.push([i,j]);
   const networkStats=p.topology==='fully-mixed'?{meanDegree:p.n-1,maxDegree:p.n-1,isolated:0}:{meanDegree:graph.reduce((s,g)=>s+g.length,0)/p.n,maxDegree:Math.max(...graph.map(g=>g.length)),isolated:graph.filter(g=>!g.length).length};
@@ -87,7 +92,7 @@ export function aggregate(id:string,label:string,p:Params,seeding:'random'|'hub'
   const series=Array.from({length:p.weeks+1},(_,week)=>{const values=runs.map(r=>r.series[week].percentage);return {week,mean:average(values),low:quantile(values,.1),high:quantile(values,.9),newAdopters:average(runs.map(r=>r.series[week].newAdopters))};});
   return {id,label,params:p,seeding,runs,series,final:average(runs.map(r=>r.final)),milestones,external:average(runs.map(r=>r.external)),peer:average(runs.map(r=>r.peer))};
 }
-export function execute(p:Params,pRange:[number,number]=[p.p*.65,Math.min(1,p.p*1.4)],qRange:[number,number]=[p.q*.7,Math.min(1,p.q*1.2)],onProgress?:(current:number,total:number,label:string,ensemble?:Ensemble)=>void):Results {
+export function execute(p:Params,pRange:[number,number]=[p.p*.65,Math.min(1,p.p*1.4)],qRange:[number,number]=[p.q*.7,Math.min(1,p.q*1.2)],onProgress?:(current:number,total:number,label:string,ensemble?:Ensemble)=>void,observation?:{experimentId:string;observe:(event:SimulationEvent)=>void}):Results {
   paramsSchema.parse(p);
   const configurations:{id:string;label:string;p:Params;seeding:'random'|'hub';network?:boolean}[]=[
     {id:'conservative',label:'Conservative',p:{...p,p:pRange[0],q:qRange[0]},seeding:'random'},
@@ -97,21 +102,25 @@ export function execute(p:Params,pRange:[number,number]=[p.p*.65,Math.min(1,p.p*
     {id:'referral',label:'Referrals / cashback',p:{...p,q:Math.min(1,p.q*p.referral)},seeding:'random'},
     {id:'influencer',label:'Influencer seeding',p:{...p,initial:Math.min(p.n,p.initial+p.seeds)},seeding:'hub'},
     {id:'random-seed',label:'Random seeding',p:{...p,initial:Math.min(p.n,p.initial+p.seeds)},seeding:'random'},
-    {id:'combined',label:'Combined strategy',p:{...p,p:Math.min(1,p.p*p.advertising),q:Math.min(1,p.q*p.referral),initial:Math.min(p.n,p.initial+p.seeds)},seeding:'hub'},
+    {id:'combined',label:'Advertising, recommendations and well-connected launch customers',p:{...p,p:Math.min(1,p.p*p.advertising),q:Math.min(1,p.q*p.referral),initial:Math.min(p.n,p.initial+p.seeds)},seeding:'hub'},
     ...(['random','small-world','scale-free','fully-mixed'] as const).filter(t=>t!==p.topology).map(t=>({id:t,label:t,p:{...p,topology:t,degree:t==='small-world'?Math.floor(p.degree/2)*2:p.degree},seeding:'random' as const,network:true}))
   ];
   const scenarios:Scenario[]=[],networkComparisons:Scenario[]=[];let current=0;const total=configurations.length*p.repetitions;
+  const representative=simulate(p,p.seed,'random',true,undefined,p.initial,observation);
+  current++;
+  if(onProgress){const summary=aggregate('baseline','Organic baseline',p,'random',[representative]);onProgress(current,total,'Organic baseline',{id:'baseline',label:'Organic baseline',completed:1,total:p.repetitions,series:summary.series.map(({week,mean,low,high})=>({week,mean,low,high})),latest:representative.series.map(w=>w.percentage),median50:representative.milestones['50'],reached50:representative.milestones['50']===null?0:1,final:summary.final});}
   for(const c of configurations) {
     const runs:Run[]=[];
     for(let repetition=0;repetition<p.repetitions;repetition++) {
       const seed=(p.seed+Math.imul(repetition,2654435761))>>>0;
-      runs.push(simulate(c.p,seed,c.seeding,repetition===0,undefined,p.initial));
+      runs.push(c.id==='baseline'&&repetition===0?representative:simulate(c.p,seed,c.seeding,repetition===0,undefined,p.initial));
+      if(c.id==='baseline'&&repetition===0)continue;
       if(onProgress){const summary=aggregate(c.id,c.label,c.p,c.seeding,runs);const thresholds=runs.map(r=>r.milestones['50']).filter((v):v is number=>v!==null).sort((a,b)=>a-b);const mid=(thresholds.length-1)/2;onProgress(++current,total,c.label,{id:c.id,label:c.label,completed:runs.length,total:p.repetitions,series:summary.series.map(({week,mean,low,high})=>({week,mean,low,high})),latest:runs.at(-1)!.series.map(w=>w.percentage),median50:thresholds.length?(thresholds[Math.floor(mid)]+thresholds[Math.ceil(mid)])/2:null,reached50:thresholds.length,final:summary.final});}else current++;
     }
     const s=aggregate(c.id,c.label,c.p,c.seeding,runs);if(c.network)networkComparisons.push(s);else scenarios.push(s);
   }
   networkComparisons.unshift(scenarios.find(s=>s.id==='baseline')!);
-  const baseline=scenarios.find(s=>s.id==='baseline')!, best=[...scenarios.filter(s=>!['conservative','optimistic'].includes(s.id))].sort((a,b)=>(a.milestones['50'].mean??Infinity)-(b.milestones['50'].mean??Infinity)||b.final-a.final)[0];
-  return {id:crypto.randomUUID(),createdAt:new Date().toISOString(),params:p,scenarios,networkComparisons,version:'diffra-abm-1.0',recommendations:{mode:'computed',findings:[`Organic baseline ends at ${baseline.final.toFixed(1)}% adoption after ${p.weeks} weeks.`,`${baseline.milestones['50'].reached} of ${p.repetitions} baseline runs reached 50% adoption.`,`${best.label} has the earliest observed mean time to 50% among the compared interventions (${best.milestones['50'].mean?.toFixed(1)??'not reached'} weeks).`],strategies:[`Pilot ${best.label.toLowerCase()} and measure acquisition and referral response before using its assumed multipliers.`,`Compare hub seeding with equal-sized random seeding; network structure determines the benefit.`,`These scenarios compare adoption, not profit. Campaign costs and customer value are required for a financial decision.`],nextSteps:['Collect weekly cumulative adoption and independent acquisition records.','Validate addressable market size and the influence network.','Run a controlled campaign experiment to estimate real intervention effects.']}};
+  const decision=strategyDecision(scenarios),baseline=decision.baseline,best=decision.candidate;
+  return {id:observation?.experimentId??crypto.randomUUID(),createdAt:new Date().toISOString(),params:p,scenarios,networkComparisons,version:'diffra-abm-1.0',recommendations:{mode:'computed',findings:[`Organic baseline ends at ${baseline.final.toFixed(1)}% adoption after ${p.weeks} weeks.`,`${baseline.milestones['50'].reached} of ${p.repetitions} baseline runs reached 50% adoption.`,decision.explanation],strategies:[best?`Test ${strategyLabels[best.id]??best.label} with real customers before relying on assumed effects.`:'No intervention clearly improves the baseline. Learn how customers discover the product before expanding promotion.','Threshold timing excludes unreached runs. Compare attainment and final outcomes as well.','These scenarios compare adoption, not profit or statistically proven campaign effectiveness.'],nextSteps:['Collect weekly unique active-customer records.','Check reachable audience size and customer barriers.','Compare a small practical test against the original customer experience.']}};
 }
 export { defaultParams };

@@ -17,7 +17,7 @@ AI supports research and interpretation. A seeded mathematical engine computes t
 | Market research | Run server-side AI research with web search, inspect returned sources, and review evidence-backed findings separately from assumptions. |
 | Research activity | Watch active stages, observable searches, incoming source links and an animated market map. Missing query details stay explicit. |
 | Possible growth | Explore slower, baseline and faster outcomes using repeated, seeded agent-based calculations. |
-| People in motion | See every simulated person directly in the results, replay a saved run, inspect individual states, and use camera/playback controls. |
+| People in motion | Watch the actual baseline run during experiment execution, then clearly labelled buffered playback when calculation finishes. The same run belongs to the repeated ensemble. Inspect people and use camera/playback controls. |
 | Ways to grow | Compare advertising, referrals, hub seeding, wider initial seeding and combined interventions. |
 | Your next steps | Review result-based actions and optional AI interpretation, then export a PDF with sources, assumptions, comparisons and a technical appendix. |
 
@@ -109,7 +109,7 @@ Never put credentials in frontend code, commit `.env`, or include the local data
 - Weekly adoption uses synchronous updates, seeded randomness and irreversible adoption states.
 - Independent discovery and peer influence determine adoption probabilities.
 - Reviewed historical records can calibrate the weekly aggregate growth inputs.
-- Saved runs preserve inputs, seeds, results and the research context. The person viewer replays a recorded run.
+- Saved runs preserve inputs, seeds, results and the research context. Input revisions prevent stale automatic results. The person viewer consumes genuine worker states and distinguishes live calculation from recorded playback.
 - Comparisons include conservative/baseline/optimistic inputs and promotional interventions.
 
 The engine is written in TypeScript. It does **not** execute a NetLogo `.nlogo` model. See [methodology](docs/METHODOLOGY.md) for equations, calibration, network construction, benchmarks and interpretation limits.
@@ -134,11 +134,11 @@ npm run benchmark
 node --import tsx scripts/check-client-secrets.ts
 ```
 
-The 1 December 2026 release passed **48 backend/scientific tests**, **8 browser checks** and the production build. Coverage includes account isolation, origin checks, document parsing, immutable result context, job ownership/idempotency, numerical reproducibility, complete agent-state reconciliation, authentication UI, research activity, cancellation/failure and responsive layouts.
+The 2 December 2026 correction passed **60 backend/scientific tests**, **14 distinct browser cases** and the production build. The browser evidence includes the complete initial run and successful targeted reruns described in the correction notes. Coverage includes account isolation, origin checks, document parsing, immutable result context, job ownership/idempotency, numerical reproducibility, complete agent-state reconciliation, authentication UI, research activity, cancellation/failure and responsive layouts.
 
 Browser animation tests use controlled event fixtures. They verify presentation and state transitions without paid AI calls. Saved-population checks compute genuine simulations using explicitly fictional test businesses. Passing these checks does not establish empirical forecast accuracy.
 
-See [UI restoration evidence](docs/UI-MOTION-RESTORATION.md) and [local launch notes](docs/LOCAL-LAUNCH.md).
+See [end-to-end correction and verification](docs/END-TO-END-CORRECTION.md), [UI restoration evidence](docs/UI-MOTION-RESTORATION.md) and [local launch notes](docs/LOCAL-LAUNCH.md).
 
 ## Project structure
 

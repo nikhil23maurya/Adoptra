@@ -5,7 +5,7 @@ import {writeFileSync} from 'node:fs';
 import {blankCompany,type Project} from '../src/core/types.ts';
 import type {Job,Activity} from '../src/core/activity.ts';
 
-const origin='http://127.0.0.1:4310';
+const origin=process.env.E2E_BASE_URL??'http://127.0.0.1:4310';
 async function ownerProject(page:Page){
   const signup=await page.request.post('/api/auth/signup',{headers:{Origin:origin},data:{name:'Animation QA',email:'motion-'+randomUUID()+'@example.invalid',password:'animation-quality-check-2026'}});
   expect(signup.status()).toBe(201);
