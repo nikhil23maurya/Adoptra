@@ -1,0 +1,10 @@
+import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {makeReport} from '../server/report.ts';
+import type {Project} from '../src/core/types.ts';
+const db=new DatabaseSync(fileURLToPath(new URL('../data/diffra.sqlite',import.meta.url)),{readOnly:true});
+const rows=db.prepare('SELECT payload FROM projects ORDER BY updated_at DESC').all() as {payload:string}[];
+const project=rows.map(row=>JSON.parse(row.payload) as Project).find(p=>['Adoptra','Diffra'].includes(p.company.name)&&p.history.at(-1)?.context?.research?.externalResearch&&p.history.at(-1)?.params.n===2000);db.close();
+if(!project)throw Error('A completed local-launch research audit is required.');
+mkdirSync('output/pdf',{recursive:true});writeFileSync('output/pdf/adoptra-growth-report.pdf',await makeReport(project,project.history.at(-1)!));console.log('Generated the local-launch report from saved research and calculation outputs.');

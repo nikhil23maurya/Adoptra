@@ -1,0 +1,4 @@
+export type ActivityState='pending'|'running'|'completed'|'failed'|'skipped';
+export type Activity={id:string;at:string;title:string;detail?:string;state:ActivityState;kind:'stage'|'search'|'source'|'finding';url?:string;query?:string;basis?:'user'|'source'|'assumption'|'history'|'missing'};
+export type Ensemble={id:string;label:string;completed:number;total:number;series:{week:number;mean:number;low:number;high:number}[];latest:number[];median50:number|null;reached50:number;final:number};
+export type Job={id:string;projectId?:string;kind?:'research'|'simulation'|'recommendations';status:'running'|'complete'|'failed'|'cancelled';stage:number;completed:number[];message:string;progress?:number;total?:number;error?:string;resultId?:string;startedAt?:string;endedAt?:string;activities?:Activity[];ensembles?:Ensemble[]};

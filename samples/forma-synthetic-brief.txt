@@ -1,0 +1,19 @@
+SYNTHETIC DEMONSTRATION COMPANY
+{
+  "type": "startup",
+  "name": "Forma AI",
+  "website": "",
+  "industry": "Software & technology",
+  "product": "AI workflow assistant",
+  "description": "A synthetic SaaS startup helping small teams turn recurring administrative work into reusable workflows.",
+  "geography": "India and Southeast Asia",
+  "audience": "Small professional service teams",
+  "market": 20000,
+  "existingAdopters": 0,
+  "launchDate": "",
+  "channels": "Content-led launch, founder community, partner referrals",
+  "problem": "Small teams spend time repeating administrative tasks.",
+  "businessModel": "Monthly team subscription",
+  "competitors": "Workflow automation and productivity software (unverified illustrative comparables)",
+  "context": "Prepared for a university demonstration. Company and market figures are synthetic."
+}

@@ -1,0 +1,31 @@
+/* Account-entry presentation only. All rules are scoped to the right panel. */
+.auth-main{display:flex;flex-direction:column;min-height:100vh;padding:42px clamp(28px,4vw,72px);background:#fff}
+.auth-main-top{display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;min-height:30px}
+.auth-main-top>.text-button{font-size:12px;white-space:nowrap}
+.auth-top-switch{display:flex;align-items:center;gap:8px;color:#7386a4;font-size:12px;line-height:1.6}
+.auth-top-switch a{display:inline-flex;align-items:center;gap:7px;color:#1d4ed8;font-weight:650;white-space:nowrap}
+.auth-form-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:44px 0 30px}
+.auth-main .auth-form{width:100%;max-width:490px;margin:0}
+.auth-product-mark{display:flex;align-items:center;justify-content:center;width:66px;height:66px;background:#fff;border:1px solid #edf2fa;border-radius:17px;box-shadow:0 8px 24px #0f172a0b;margin-bottom:24px}
+.auth-product-mark img{display:block;width:49px;height:49px}
+.auth-main .auth-welcome{font-size:14px;line-height:1.65;color:#7386a4;margin:0 0 17px}
+.auth-welcome strong{color:#24354d;font-weight:600}
+.auth-main .auth-form h2{font-size:36px;font-weight:650;line-height:1.24;letter-spacing:-1.4px;color:#080f1d;margin:0 0 16px;max-width:460px}
+.auth-main .auth-intro{font-size:14px;color:#7386a4;line-height:1.75;margin:0 0 34px;max-width:465px}
+.auth-main .auth-field{display:block;font-size:13px;font-weight:550;color:#24354d;margin:0 0 24px}
+.auth-main .auth-field input{display:block;width:100%;height:55px;min-height:55px;margin-top:9px;padding:14px 16px;border:1px solid #ccd9ee;border-radius:10px;background:#fff;color:#0b1220;font-size:14px;font-weight:450;transition:border-color var(--motion),box-shadow var(--motion)}
+.auth-main .auth-field input::placeholder{color:#92a5c5;opacity:1}
+.auth-main .auth-field input:hover{border-color:#a5bde4}
+.auth-main .auth-field input:focus{border-color:#5687ec;box-shadow:0 0 0 4px #eaf1ff;outline:0}
+.auth-main .auth-field>small{display:block;margin-top:9px;font-size:11px;line-height:1.65;color:#8597b2;font-weight:450}
+.auth-password-control{display:block;position:relative}
+.auth-main .auth-password-control input{padding-right:54px}
+.auth-password-toggle{display:flex;align-items:center;justify-content:center;position:absolute;right:8px;top:8px;width:39px;height:39px;border:0;border-radius:8px;background:transparent;color:#8ca3c9;transition:color var(--motion),background var(--motion)}
+.auth-password-toggle:hover{color:#1d4ed8;background:#f0f5ff}.auth-password-toggle:focus-visible{outline:2px solid #1d4ed8;outline-offset:2px}
+.auth-main .auth-submit{width:100%;height:54px;min-height:54px;border-radius:10px;margin-top:2px;font-size:14px;font-weight:600;box-shadow:0 10px 24px #1d4ed818}
+.auth-main .auth-submit:disabled{cursor:wait}
+.auth-main .auth-account-note{display:flex;justify-content:center;align-items:center;gap:7px;font-size:11px;color:#8a9ab3;line-height:1.7;margin:19px 0 0;text-align:center}
+.auth-main .auth-form .error{font-size:12px;line-height:1.65;margin:0 0 20px}
+@media(max-width:1100px){.auth-main{padding:35px}.auth-main .auth-form h2{font-size:32px}.auth-top-switch{font-size:11px}.auth-form-stage{padding:34px 0 24px}}
+@media(max-width:800px){.auth-main{padding:26px 28px}.auth-form-stage{align-items:flex-start;padding:42px 0 28px}.auth-main .auth-form{max-width:490px}.auth-main .auth-form h2{font-size:33px}.auth-product-mark{margin-bottom:23px}}
+@media(max-width:420px){.auth-main{padding:24px}.auth-main-top{gap:12px}.auth-main-top>.text-button,.auth-top-switch{font-size:10px}.auth-top-switch{gap:5px}.auth-main .auth-form h2{font-size:30px;letter-spacing:-1px}.auth-main .auth-intro{font-size:12px;margin-bottom:29px}.auth-main .auth-field{font-size:12px}.auth-main .auth-field input{font-size:13px}.auth-form-stage{padding-top:37px}}

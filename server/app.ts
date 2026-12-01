@@ -1,0 +1,148 @@
+import express,{type Request,type Response,type NextFunction} from 'express';
+import helmet from 'helmet';
+import { rateLimit } from 'express-rate-limit';
+import multer from 'multer';
+import { scrypt,randomBytes,randomUUID,timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { fork } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
+import { resolve } from 'node:path';
+import { z } from 'zod';
+import { openStore,hash } from './store.ts';
+import { demoCompanies,newProject,demoCsv } from './demo.ts';
+import { sampleResearch,liveResearch,recommend,safePublicUrl } from './research.ts';
+import { calibrate,validateObservations } from '../src/core/calibration.ts';
+import { paramsSchema } from '../src/core/simulation.ts';
+import { makeReport } from './report.ts';
+import {jobStream} from './job-stream.ts';
+import type {Job,Activity} from '../src/core/activity.ts';
+import type { AITransport } from './provider.ts';
+import type { Company,DocumentData,Params,Project,Results } from '../src/core/types.ts';
+const derive=promisify(scrypt);
+type User={id:string;name:string;email:string;is_demo:number};
+declare global { namespace Express { interface Request { user:User } } }
+type Authed=Request&{user:User};
+export type Config={origin:string;directory:string;secure:boolean;key?:string;model:string;web:boolean;production?:boolean}&AITransport;
+const companySchema=z.object({marketBasis:z.enum(['provided','placeholder']).optional(),existingAdoptersBasis:z.enum(['provided','placeholder']).optional(),type:z.enum(['existing','startup']),name:z.string().trim().min(2).max(120),website:z.string().max(300).refine(v=>!v||safePublicUrl(v),'Use a public HTTPS company domain.'),industry:z.string().min(2).max(120),product:z.string().trim().min(2).max(160),description:z.string().trim().min(10).max(5000),geography:z.string().trim().min(2).max(160),audience:z.string().trim().min(2).max(500),market:z.number().int().min(1).max(1e10),existingAdopters:z.number().int().min(0),launchDate:z.string().max(20),channels:z.string().max(3000),problem:z.string().max(3000),businessModel:z.string().max(3000),competitors:z.string().max(3000),context:z.string().max(5000)}).refine(c=>c.existingAdopters<=c.market,'Existing customers cannot exceed the market.');
+const observationSchema=z.array(z.object({week:z.number().int(),cumulative:z.number().int(),newAdopters:z.number().int().optional(),marketing:z.number().min(0).optional(),referrals:z.number().min(0).optional()})).max(1000);
+export function createApp(config:Config) {
+  const app=express(),store=openStore(config.directory),stream=jobStream();let activeComputations=0,activeParsing=0;const parsingProjects=new Set<string>();
+  app.disable('x-powered-by');app.use(helmet({contentSecurityPolicy:config.production?{directives:{defaultSrc:["'self'"],scriptSrc:["'self'"],styleSrc:["'self'","'unsafe-inline'"],imgSrc:["'self'",'data:'],fontSrc:["'self'"],connectSrc:["'self'"],workerSrc:["'self'"],objectSrc:["'none'"],upgradeInsecureRequests:config.secure?[]:null}}:false}));
+  app.use('/api',rateLimit({windowMs:60000,limit:180,standardHeaders:true,legacyHeaders:false}));
+  app.use(express.json({limit:'2mb'}));
+  app.use('/api',(req,res,next)=>{res.set('Cache-Control','no-store');if(!['GET','HEAD','OPTIONS'].includes(req.method)&&req.get('origin')!==config.origin){res.status(403).json({error:'Request origin rejected.'});return;}next();});
+  const auth=(req:Request,res:Response,next:NextFunction)=>{
+    const token=req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith('diffra_session='))?.slice(15);
+    const row=token?store.db.prepare('SELECT u.id,u.name,u.email,u.is_demo FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires>?').get(hash(token),Date.now()) as User|undefined:undefined;
+    if(!row){res.status(401).json({error:'Sign in to continue.'});return;}(req as Authed).user=row;next();
+  };
+  const session=(user:string,res:Response)=>{const token=randomBytes(32).toString('hex');store.db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now());store.db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(hash(token),user,Date.now()+7*86400000);res.cookie('diffra_session',token,{httpOnly:true,sameSite:'strict',secure:config.secure,maxAge:7*86400000,path:'/'});};
+  const authLimit=rateLimit({windowMs:15*60000,limit:25,standardHeaders:true,legacyHeaders:false});
+  app.get('/api/health',(_req,res)=>res.json({ok:true,product:'Diffra'}));
+  app.get('/api/config',(_req,res)=>res.json({aiAvailable:!!config.key,webSearch:!!config.key&&config.web,model:config.model,provider:config.provider??'openai'}));
+  app.post('/api/auth/signup',authLimit,async(req,res)=>{
+    const input=z.object({name:z.string().trim().min(2).max(100),email:z.email().max(200).transform(v=>v.toLowerCase()),password:z.string().min(12).max(128)}).parse(req.body);
+    const salt=randomBytes(16).toString('hex'),password=(await derive(input.password,salt,64) as Buffer).toString('hex'),id=randomUUID();
+    try{store.db.prepare('INSERT INTO users VALUES(?,?,?,?,0,?)').run(id,input.email,input.name,`${salt}:${password}`,new Date().toISOString());}catch{res.status(409).json({error:'Unable to register this email. Try signing in.'});return;}
+    session(id,res);store.audit(id,'ACCOUNT_CREATED');res.status(201).json({id,name:input.name,email:input.email,is_demo:0});
+  });
+  app.post('/api/auth/login',authLimit,async(req,res)=>{
+    const input=z.object({email:z.email().max(200).transform(v=>v.toLowerCase()),password:z.string().min(1).max(128)}).parse(req.body);
+    const user=store.db.prepare('SELECT * FROM users WHERE email=? AND is_demo=0').get(input.email) as (User&{password:string})|undefined;
+    const [salt,stored]=(user?.password??`${'0'.repeat(32)}:${'0'.repeat(128)}`).split(':');const actual=await derive(input.password,salt,64) as Buffer;
+    if(!user||!timingSafeEqual(actual,Buffer.from(stored,'hex'))){res.status(401).json({error:'Email or password is incorrect.'});return;}
+    session(user.id,res);store.audit(user.id,'SIGNED_IN');const {password:_password,...publicUser}=user;res.json(publicUser);
+  });
+  app.post('/api/auth/demo',authLimit,(_req,res)=>{const id=randomUUID();store.db.prepare('INSERT INTO users VALUES(?,?,?,?,1,?)').run(id,`${id}@demo.invalid`,'Demo workspace',null,new Date().toISOString());demoCompanies.forEach(c=>store.save(id,newProject(c)));session(id,res);store.audit(id,'DEMO_CREATED');res.status(201).json({id,name:'Demo workspace',email:'',is_demo:1});});
+  app.get('/api/auth/me',auth,(req,res)=>res.json((req as Authed).user));
+  app.post('/api/auth/logout',auth,(req,res)=>{const token=req.headers.cookie?.split(';').map(s=>s.trim()).find(s=>s.startsWith('diffra_session='))?.slice(15);if(token)store.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(hash(token));res.clearCookie('diffra_session',{path:'/'});res.json({ok:true});});
+  app.get('/api/sample/payline.csv',(_req,res)=>res.type('text/csv').attachment('payline-synthetic-weekly.csv').send(demoCsv().split('\n').slice(1).join('\n')));
+  app.get('/api/sample/forma.txt',(_req,res)=>res.type('text/plain').attachment('forma-synthetic-brief.txt').send('SYNTHETIC DEMONSTRATION BRIEF\nCompany: Forma AI\nProduct: AI workflow assistant\nMarket assumption: 20,000 small professional service teams\nBusiness model: monthly team subscription\nAdoption barriers: trust, integration effort, change management\nMarketing: community, content and partner referrals\nNo live market research or external company statistics are included.'));
+  app.use('/api/projects',auth);
+  app.get('/api/projects',(req,res)=>res.json(store.list((req as Authed).user.id).map(p=>({...p,history:p.history.map(h=>({id:h.id,createdAt:h.createdAt,params:h.params,version:h.version})),documents:p.documents.map(d=>({...d,text:''}))}))));
+  app.post('/api/projects',(req,res)=>{const user=(req as Authed).user.id;if(store.list(user).length>=30){res.status(400).json({error:'This workspace supports at most 30 projects.'});return;}const company=companySchema.parse(req.body) as Company,p=newProject(company);store.save(user,p);store.audit(user,'PROJECT_CREATED',p.id);res.status(201).json(p);});
+  app.use('/api/projects/:id',(req,res,next)=>{const p=store.get((req as Authed).user.id,String(req.params.id));if(!p){res.status(404).json({error:'Project not found.'});return;}res.locals.project=p;next();});
+  const busy=(p:Project)=>parsingProjects.has(p.id)||store.db.prepare("SELECT id FROM jobs WHERE project_id=? AND status='running'").get(p.id);
+  app.get('/api/projects/:id',(req,res)=>res.json(res.locals.project));
+  app.put('/api/projects/:id',(req,res)=>{const p:Project=res.locals.project;if(busy(p)){res.status(409).json({error:'Wait for the active operation before changing project inputs.'});return;}const company=companySchema.parse(req.body) as Company;p.company=company;p.research=null;p.calibration=null;p.reviewed=false;p.params.market=company.market;store.save((req as Authed).user.id,p);store.audit((req as Authed).user.id,'COMPANY_UPDATED',p.id);res.json(p);});
+  const aiLimiter=rateLimit({windowMs:15*60000,limit:12,keyGenerator:req=>req.user.id,standardHeaders:true,legacyHeaders:false});
+  const upload=multer({storage:multer.memoryStorage(),limits:{fileSize:5*1024*1024,files:8,fields:0,parts:8}});
+  app.post('/api/projects/:id/documents',upload.array('files',8),async(req,res)=>{
+    const p:Project=res.locals.project;if(busy(p)||activeParsing>=2){res.status(409).json({error:'Document processing is busy. Retry shortly.'});return;}
+    const files=req.files as Express.Multer.File[];if(!files?.length||p.documents.length+files.length>12){res.status(400).json({error:'Select files; at most 12 documents per project.'});return;}
+    activeParsing++;parsingProjects.add(p.id);try {
+      const documents:DocumentData[]=[];
+      for(const file of files) {const document=await new Promise<DocumentData>((resolvePromise,reject)=>{const parser=fork(new URL('./parse-process.ts',import.meta.url),[],{execArgv:['--import','tsx'],stdio:['ignore','ignore','ignore','ipc'],env:Object.fromEntries(Object.entries(process.env).filter(([key,value])=>value!==undefined&&!/OPENAI|AUTH|KEY|SECRET|TOKEN|PASSWORD|DATABASE|CREDENTIAL|SUPABASE|AZURE|AWS|STORAGE/i.test(key))) as NodeJS.ProcessEnv});let settled=false;const timeout=setTimeout(()=>{settled=true;parser.kill();reject(Error('Document parsing timed out. Use a smaller document.'));},20000);parser.on('message',(raw:unknown)=>{const m=raw as {error?:string;document:DocumentData};settled=true;clearTimeout(timeout);m.error?reject(Error(m.error)):resolvePromise(m.document);});parser.on('error',e=>{settled=true;clearTimeout(timeout);reject(e);});parser.on('exit',()=>{if(!settled){clearTimeout(timeout);reject(Error('Document parser stopped safely. Retry with a smaller file.'));}});parser.send({name:file.originalname,buffer:file.buffer.toString('base64'),market:p.company.market});});if(!p.documents.some(d=>d.sha256===document.sha256)&&!documents.some(d=>d.sha256===document.sha256))documents.push(document);}
+      p.documents.push(...documents);if(!p.observations.length){const first=documents.find(d=>d.observations.length);if(first)p.observations=first.observations;}
+      p.reviewed=false;p.research=null;p.calibration=null;store.save((req as Authed).user.id,p);store.audit((req as Authed).user.id,'DOCUMENTS_PARSED',p.id);res.json(p);
+    }finally{activeParsing--;parsingProjects.delete(p.id);}
+  });
+  app.delete('/api/projects/:id/documents/:docId',(req,res)=>{const p:Project=res.locals.project;if(busy(p)){res.status(409).json({error:'Wait for the active operation.'});return;}p.documents=p.documents.filter(d=>d.id!==req.params.docId);p.reviewed=false;p.research=null;p.calibration=null;store.save((req as Authed).user.id,p);store.audit((req as Authed).user.id,'DOCUMENT_REMOVED',p.id);res.json(p);});
+  app.put('/api/projects/:id/observations',(req,res)=>{const p:Project=res.locals.project;if(busy(p)){res.status(409).json({error:'Wait for the active operation.'});return;}const rows=observationSchema.parse(req.body);const errors=validateObservations(rows,p.company.market);if(errors.length){res.status(400).json({error:errors.join(' ')});return;}p.observations=rows;p.reviewed=true;p.research=null;p.calibration=null;store.save((req as Authed).user.id,p);store.audit((req as Authed).user.id,'DATA_REVIEWED',p.id);res.json(p);});
+  const saveJob=(user:string,p:string,key:string,job:Job)=>{stream.publish(job);store.db.prepare('INSERT INTO jobs VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload').run(job.id,user,p,key,job.status,JSON.stringify(job));};
+  const prepareJob=(req:Request,res:Response):{job:Job;key:string;user:string;p:Project}|null=>{
+    const p:Project=res.locals.project,user=(req as Authed).user.id,key=z.string().uuid().parse(req.get('Idempotency-Key'));
+    const existing=store.db.prepare('SELECT payload,project_id FROM jobs WHERE user_id=? AND key=?').get(user,key) as {payload:string;project_id:string}|undefined;
+    if(existing){if(existing.project_id!==p.id){res.status(409).json({error:'Operation key belongs to another project.'});return null;}res.json(JSON.parse(existing.payload));return null;}
+    if(busy(p)){res.status(409).json({error:'An operation is already running for this project.'});return null;}
+    const job:Job={id:randomUUID(),status:'running',stage:0,completed:[],message:'Validating company information',projectId:p.id,kind:req.path.endsWith('simulate')?'simulation':req.path.endsWith('research')?'research':'recommendations',startedAt:new Date().toISOString(),activities:[],ensembles:[]};saveJob(user,p.id,key,job);res.status(202).json(job);return {job,key,user,p};
+  };
+  app.post('/api/projects/:id/research',aiLimiter,(req,res)=>{
+    const mode=z.enum(['sample','live']).parse(req.body.mode);const p:Project=res.locals.project;
+    if(!p.reviewed){res.status(400).json({error:'Review and confirm project data before research.'});return;}
+    if(mode==='live'&&!config.key){res.status(503).json({error:'Live AI is not configured. Select prepared sample research explicitly.'});return;}
+    const prepared=prepareJob(req,res);if(!prepared)return;const {job,key,user}=prepared;
+    const controller=new AbortController();stream.control(job.id,()=>controller.abort());
+    const activity=(input:Omit<Activity,'at'>)=>{stream.activity(job,input);saveJob(user,p.id,key,job);};
+    const titles=['Validate company profile','Review supplied evidence','Research company and market','Validate findings and sources','Calibrate historical adoption','Establish model assumptions','Prepare scenario inputs'];
+    const phase=(stage:number,state:Activity['state'],detail?:string)=>{job.stage=stage;job.message=detail??titles[stage];if(state==='completed'||state==='skipped'){if(!job.completed.includes(stage))job.completed.push(stage);}activity({id:`phase:${stage}`,kind:'stage',title:titles[stage],state,detail});};
+    void(async()=>{try{
+      titles.forEach((title,i)=>stream.activity(job,{id:`phase:${i}`,kind:'stage',title,state:'pending'}));
+      phase(0,'running');companySchema.parse(p.company);phase(0,'completed',`${p.company.name}: company and market inputs validated`);
+      phase(1,'running');const errors=validateObservations(p.observations,p.company.market);if(errors.length)throw Error(errors.join(' '));
+      for(const document of p.documents)activity({id:`document:${document.id}`,kind:'stage',state:'completed',title:document.name,detail:`Loaded extracted text and ${document.observations.length} observations`,basis:'user'});
+      phase(1,'completed',`${p.documents.length} supporting documents · ${p.observations.length} reviewed observations`);
+      phase(2,'running',mode==='live'?'Research request sent to the configured AI provider':'Reading the explicitly selected sample research');
+      if(mode==='sample')activity({id:'external-search',kind:'search',state:'skipped',title:'External web research',detail:'Prepared sample selected. No external searches were executed.'});
+      p.research=mode==='live'?await liveResearch(p,{key:config.key!,model:config.model,web:config.web,provider:config.provider,endpoint:config.endpoint,signal:controller.signal,observe:event=>activity({...event,kind:event.kind==='provider'?'stage':event.kind})}):sampleResearch(p.company);
+      controller.signal.throwIfAborted();activity({id:'provider-response',kind:'stage',state:'completed',title:'Research response validated'});phase(2,'completed',p.research.externalResearch?'Provider research and external search completed':'Research context returned; no external web search performed');
+      phase(3,'running');if(!p.research.comparables.length)p.research.missing.push('Comparable technologies');
+      for(const source of p.research.sources)activity({id:`source:${source.url}`,kind:'source',state:'completed',title:source.title,url:source.url,detail:mode==='sample'?'Prepared methodological reference':'Source returned by the research provider',basis:'source'});
+      p.research.findings.forEach((finding,i)=>activity({id:`finding:${i}`,kind:'finding',state:'completed',title:finding.text,detail:finding.whyItMatters,url:finding.sourceUrl,basis:finding.basis}));
+      phase(3,'completed','Structured findings validated and associated with their evidence');
+      phase(4,'running');p.calibration=calibrate(p.observations,p.company.market);phase(4,p.calibration?'completed':'skipped',p.calibration?`Fitted ${p.calibration.count} observations; in-sample RMSE ${p.calibration.rmse.toFixed(2)}`:'Historical evidence is insufficient for calibration; research assumptions will be used');
+      phase(5,'running');const r=p.research,c=p.calibration;
+      p.params={...p.params,market:p.company.market,p:c?.p??(r.pRange[0]+r.pRange[1])/2,q:c?.q??(r.qRange[0]+r.qRange[1])/2,initial:Math.round((p.observations.at(-1)?.cumulative??p.company.existingAdopters)/p.company.market*p.params.n),topology:r.topology,degree:r.topology==='small-world'?Math.floor(r.degree/2)*2:r.degree,weeks:r.weeks};paramsSchema.parse(p.params);phase(5,'completed','Weekly coefficients and network assumptions prepared for review');
+      phase(6,'running');controller.signal.throwIfAborted();phase(6,'completed','Conservative, baseline and optimistic inputs validated');
+      store.save(user,p);store.audit(user,'RESEARCH_PREPARED',p.id);job.status='complete';job.message='Research and parameters are ready for review';saveJob(user,p.id,key,job);
+    }catch(e){job.status=controller.signal.aborted?'cancelled':'failed';job.error=controller.signal.aborted?'Research cancelled. Completed observations remain in the activity record.':e instanceof Error?e.message:'Research failed';for(const entry of job.activities??[])if(entry.state==='running')entry.state='failed';store.audit(user,controller.signal.aborted?'RESEARCH_CANCELLED':'RESEARCH_FAILED',p.id);saveJob(user,p.id,key,job);}})();
+  });
+  app.post('/api/projects/:id/simulate',(req,res)=>{
+    const p:Project=res.locals.project,params=paramsSchema.parse(req.body.params) as Params;
+    if(!p.research||!p.reviewed){res.status(400).json({error:'Review research and data before simulation.'});return;}
+    if(params.market!==p.company.market){res.status(400).json({error:'Addressable market must match the reviewed company information.'});return;}
+    if(p.history.length>=12){res.status(400).json({error:'This project supports at most 12 saved experiments. Create another project.'});return;}
+    if(activeComputations>=2){res.status(429).json({error:'Compute capacity is busy. Retry shortly.'});return;}
+    const prepared=prepareJob(req,res);if(!prepared)return;const {job,key,user}=prepared;activeComputations++;
+    const c=p.calibration,r=p.research;
+    // Scale sensitivity ranges around reviewed advanced coefficients; retain baseline within bounds.
+    const originalP=c?.p??(r.pRange[0]+r.pRange[1])/2,originalQ=c?.q??(r.qRange[0]+r.qRange[1])/2;
+    const scale=(range:[number,number],value:number,original:number):[number,number]=>original>0?[Math.min(value,range[0]*value/original),Math.min(1,Math.max(value,range[1]*value/original))]:[value,value];
+    const worker=new Worker(new URL('./simulation-worker.ts',import.meta.url),{workerData:{params,pRange:scale(c?.pRange??r.pRange,params.p,originalP),qRange:scale(c?.qRange??r.qRange,params.q,originalQ)}});
+    let done=false;const finish=(error?:string,result?:Results,cancelled=false)=>{if(done)return;done=true;clearTimeout(timer);activeComputations--;void worker.terminate();if(error){job.status=cancelled?'cancelled':'failed';job.error=error;store.audit(user,cancelled?'SIMULATION_CANCELLED':'SIMULATION_FAILED',p.id);}else if(result){result.context=structuredClone({company:p.company,research:p.research,calibration:p.calibration,documents:p.documents,observations:p.observations});p.params=params;p.history.push(result);store.save(user,p);store.audit(user,'SIMULATION_COMPLETED',p.id);job.status='complete';job.resultId=result.id;job.message='All simulation repetitions completed';}saveJob(user,p.id,key,job);};
+    stream.control(job.id,()=>finish('Experiment cancelled. Completed repetitions remain visible; no result was committed.',undefined,true));
+    const timer=setTimeout(()=>finish('Simulation exceeded the 120-second budget. Reduce the population or repetitions.'),120000);
+    worker.on('message',m=>{if(done)return;if(m.type==='progress'){job.progress=m.current;job.total=m.total;if(m.ensemble){job.ensembles??=[];const i=job.ensembles.findIndex(s=>s.id===m.ensemble.id);if(i>=0)job.ensembles[i]=m.ensemble;else job.ensembles.push(m.ensemble);}job.message=`Computing ${m.label}: run ${m.current} of ${m.total}`;saveJob(user,p.id,key,job);}else if(m.type==='result')finish(undefined,m.result);else if(m.type==='error')finish(m.error);});worker.on('error',e=>finish(e.message));worker.on('exit',code=>{if(!done)finish(`Simulation worker stopped (${code}). Retry the operation.`);});
+  });
+  app.get('/api/jobs/:jobId',auth,(req,res)=>{const row=store.db.prepare('SELECT payload FROM jobs WHERE id=? AND user_id=?').get(String(req.params.jobId),(req as Authed).user.id) as {payload:string}|undefined;if(!row){res.status(404).json({error:'Operation not found.'});return;}res.json(JSON.parse(row.payload));});
+  app.get('/api/projects/:id/active-job',(req,res)=>{const row=store.db.prepare("SELECT payload FROM jobs WHERE project_id=? AND user_id=? AND status='running' ORDER BY rowid DESC LIMIT 1").get(String(req.params.id),req.user.id) as {payload:string}|undefined;res.json(row?JSON.parse(row.payload):null);});
+  app.get('/api/projects/:id/research-record',(req,res)=>{const row=store.db.prepare("SELECT payload FROM jobs WHERE project_id=? AND user_id=? AND status='complete' ORDER BY rowid DESC").all(String(req.params.id),req.user.id) as {payload:string}[];const job=row.map(v=>JSON.parse(v.payload) as Job).find(j=>j.kind==='research');res.json(job??null);});
+  app.get('/api/jobs/:jobId/events',auth,(req,res)=>{const row=store.db.prepare('SELECT payload FROM jobs WHERE id=? AND user_id=?').get(String(req.params.jobId),req.user.id) as {payload:string}|undefined;if(!row){res.status(404).json({error:'Operation not found.'});return;}stream.subscribe(JSON.parse(row.payload),res);});
+  app.post('/api/jobs/:jobId/cancel',auth,(req,res)=>{const row=store.db.prepare('SELECT payload FROM jobs WHERE id=? AND user_id=?').get(String(req.params.jobId),req.user.id) as {payload:string}|undefined;if(!row){res.status(404).json({error:'Operation not found.'});return;}const job:Job=JSON.parse(row.payload);if(job.status!=='running'){res.json(job);return;}if(!stream.cancel(job.id)){res.status(409).json({error:'This operation has already finished or cannot be cancelled.'});return;}res.status(202).json({ok:true});});
+  app.post('/api/projects/:id/results/:resultId/recommendations',aiLimiter,rateLimit({windowMs:60000,limit:3}),async(req,res)=>{const p:Project=res.locals.project,result=p.history.find(h=>h.id===req.params.resultId);if(!result){res.status(404).json({error:'Result not found.'});return;}if(!config.key){res.status(503).json({error:'Live AI is not configured. Computed recommendations remain available.'});return;}if(busy(p)){res.status(409).json({error:'Wait for the active operation.'});return;}const prepared=prepareJob(req,res);if(!prepared)return;const {job,key,user}=prepared;const controller=new AbortController();stream.control(job.id,()=>controller.abort());job.message='Interpreting the saved experiment outcomes';saveJob(user,p.id,key,job);void(async()=>{try{const recommendations=await recommend(p,result,config.key!,config.model,fetch,{...config,signal:controller.signal,observe:event=>{stream.activity(job,{...event,kind:event.kind==='provider'?'stage':event.kind});saveJob(user,p.id,key,job);}});controller.signal.throwIfAborted();result.recommendations=recommendations;store.save(user,p);store.audit(user,'AI_RECOMMENDATIONS_CREATED',p.id);job.status='complete';job.resultId=result.id;}catch(e){job.status=controller.signal.aborted?'cancelled':'failed';job.error=controller.signal.aborted?'Interpretation cancelled. The saved results are preserved.':e instanceof Error?e.message:'Recommendation generation failed';store.audit(user,controller.signal.aborted?'AI_RECOMMENDATIONS_CANCELLED':'AI_RECOMMENDATIONS_FAILED',p.id);}saveJob(user,p.id,key,job);})();});
+  app.get('/api/projects/:id/results/:resultId/report',async(req,res)=>{const p:Project=res.locals.project,result=p.history.find(h=>h.id===req.params.resultId);if(!result){res.status(404).json({error:'Result not found.'});return;}const buffer=await makeReport(p,result);store.audit((req as Authed).user.id,'REPORT_EXPORTED',p.id);res.type('application/pdf').attachment(`diffra-${p.company.name.replace(/[^a-z0-9]/gi,'-')}.pdf`).send(buffer);});
+  app.get('/api/audit',auth,(req,res)=>res.json(store.db.prepare('SELECT action,at,project_id FROM audit WHERE user_id=? ORDER BY at DESC LIMIT 100').all((req as Authed).user.id)));
+  app.use('/api',(_req,res)=>res.status(404).json({error:'Endpoint not found.'}));
+  app.use((error:unknown,_req:Request,res:Response,_next:NextFunction)=>{if(res.headersSent)return;const message=error instanceof z.ZodError?error.issues.map(i=>i.message).join(' '):error instanceof Error?error.message:'Operation failed';res.status(error instanceof z.ZodError||error instanceof multer.MulterError?400:500).json({error:message.slice(0,500)});});
+  return {app,store};
+}

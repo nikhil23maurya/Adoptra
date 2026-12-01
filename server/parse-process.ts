@@ -1,0 +1,2 @@
+import { parseDocument } from './documents.ts';
+process.once('message',async(raw:unknown)=>{const message=raw as {name:string;buffer:string;market:number};let result:unknown;try{result={document:await parseDocument(message.name,Buffer.from(message.buffer,'base64'),message.market)};}catch(error){result={error:error instanceof Error?error.message:'Document parsing failed'};}process.send?.(result,()=>process.disconnect());});

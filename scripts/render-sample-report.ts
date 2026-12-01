@@ -1,0 +1,10 @@
+import {DatabaseSync} from 'node:sqlite';
+import {fileURLToPath} from 'node:url';
+import {mkdirSync,writeFileSync} from 'node:fs';
+import {makeReport} from '../server/report.ts';
+import type {Project} from '../src/core/types.ts';
+const db=new DatabaseSync(fileURLToPath(new URL('../data/diffra.sqlite',import.meta.url)),{readOnly:true});
+const rows=db.prepare('SELECT payload FROM projects ORDER BY updated_at DESC').all() as {payload:string}[];
+const project=rows.map(r=>JSON.parse(r.payload) as Project).find(p=>p.company.name==='Payline'&&p.history.length>0&&p.history.at(-1)?.context?.calibration);db.close();
+if(!project)throw Error('A completed synthetic Payline experiment is required.');
+mkdirSync('output/pdf',{recursive:true});writeFileSync('output/pdf/diffra-synthetic-payline-report.pdf',await makeReport(project,project.history.at(-1)!));console.log('Generated the report from saved synthetic simulation data.');
