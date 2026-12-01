@@ -12,4 +12,5 @@ import './research-motion.css';
 import './correction-journey.css';
 import './report-workflow.css';
 import './next-steps.css';
+import './simulation-deck.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
