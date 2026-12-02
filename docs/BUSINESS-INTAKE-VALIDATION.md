@@ -32,3 +32,11 @@ Local evidence is under `output/business-intake/`: `live-acceptance.json`, `fina
 Website reading is bounded to eight relevant public HTML pages and does not execute JavaScript. Sparse, blocked or oversized sites require manual details. Website claims need review and do not establish customer counts, budgets, conversion, launch status or financial performance. Objectives change decision framing and actions rather than forcing different simulated numbers.
 
 The local preview remains at http://localhost:4322. The disposable browser-test instance is stopped after validation.
+
+## Large-page correction — 2 December 2026
+
+The founder's Cyntrova website failed because its approximately 433 KB homepage exceeded the original 300 KB HTML limit. The website response reader now streams plain, gzip, Brotli and deflate content, bounding compressed transfers to 1 MiB and decoded/plain HTML to 2 MiB independently. Non-success response bodies are discarded before decompression, so oversized redirect or error pages do not prevent their status from being handled. Public DNS pinning, reserved-address blocking, redirect/robots rules, page counts, text limits, request timeouts and AI schemas are unchanged.
+
+All 86 backend/scientific tests passed, including new coverage for large script-heavy HTML, all supported encodings, decompression bombs, excessive compressed transfers, malformed content and cancellation without partial evidence. A real Cyntrova browser/Azure intake passed in 22.6 seconds, reading eight public pages and autofilling source-backed business details without the page-size error. Evidence and the final screenshot are in `output/business-intake/cyntrova-large-page-acceptance.json` and `cyntrova-large-page-autofill.png`.
+
+The change is isolated to `server/website-fetch.ts`, the new `server/website-response.ts`, response regression tests and a gated Cyntrova live acceptance test. No Cyntrova files, auth, permissions, simulation or financial logic changed. Extremely large or invalid responses remain bounded rather than allowing unlimited downloads.

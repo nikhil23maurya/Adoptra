@@ -2,7 +2,7 @@ import {lookup} from 'node:dns/promises';
 import {request} from 'node:https';
 import {BlockList,isIP} from 'node:net';
 import {createHash} from 'node:crypto';
-import {gunzipSync,brotliDecompressSync} from 'node:zlib';
+import {readWebsiteBody} from './website-response.ts';
 import {normalizeIntakeUrl,type WebsitePage} from '../src/core/website-intake.ts';
 
 const blocked=new BlockList();
@@ -15,9 +15,10 @@ type PageResponse={status:number;headers:Record<string,string>;body:string};
 export type WebsiteNetwork={resolve?:(host:string)=>Promise<Address[]>;transport?:(url:URL,address:Address,signal:AbortSignal)=>Promise<PageResponse>};
 async function transport(url:URL,address:Address,signal:AbortSignal):Promise<PageResponse>{
   return new Promise((resolve,reject)=>{
-    const req=request(url,{agent:false,servername:url.hostname,signal,lookup:((_host:unknown,options:unknown,callback:Function)=>{if((options as {all?:boolean}).all)callback(null,[address]);else callback(null,address.address,address.family);}) as never,headers:{'User-Agent':'AdoptraWebsiteIntake/1.0','Accept':'text/html,application/xhtml+xml,text/plain','Accept-Encoding':'identity'}},res=>{
-      const chunks:Buffer[]=[];let bytes=0;res.on('data',(chunk:Buffer)=>{bytes+=chunk.length;if(bytes>300000){res.destroy(Error('The page exceeds the public-intake size limit.'));return;}chunks.push(chunk);});
-      res.on('error',reject);res.on('end',()=>{try{let body=Buffer.concat(chunks);if(res.headers['content-encoding']==='gzip')body=gunzipSync(body,{maxOutputLength:300000});else if(res.headers['content-encoding']==='br')body=brotliDecompressSync(body,{maxOutputLength:300000});else if(res.headers['content-encoding']&&res.headers['content-encoding']!=='identity')throw Error('Unsupported page encoding.');resolve({status:res.statusCode??0,headers:Object.fromEntries(Object.entries(res.headers).filter(([,v])=>typeof v==='string')) as Record<string,string>,body:body.toString('utf8')});}catch(error){reject(error);}});
+    const req=request(url,{agent:false,servername:url.hostname,signal,lookup:((_host:unknown,options:unknown,callback:Function)=>{if((options as {all?:boolean}).all)callback(null,[address]);else callback(null,address.address,address.family);}) as never,headers:{'User-Agent':'AdoptraWebsiteIntake/1.0','Accept':'text/html,application/xhtml+xml,text/plain','Accept-Encoding':'br, gzip, deflate'}},res=>{
+      const status=res.statusCode??0,headers=Object.fromEntries(Object.entries(res.headers).filter(([,v])=>typeof v==='string')) as Record<string,string>;
+      if(status!==200){res.on('error',()=>{});res.destroy();resolve({status,headers,body:''});return;}
+      void readWebsiteBody(res,res.headers['content-encoding']??'',signal).then(body=>resolve({status,headers,body}),reject);
     });req.setTimeout(8000,()=>req.destroy(Error('Website page timed out.')));req.on('error',reject);req.end();
   });
 }
