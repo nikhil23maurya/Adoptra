@@ -92,3 +92,15 @@ The founder requested explicit Start and Next actions after noticing that automa
 - An initial browser helper incorrectly skipped a temporarily disabled Start while a speed acknowledgement was pending. The helper now waits for readiness, and failed journey fixtures cancel their own jobs. Only the two identified failed fixture jobs on the founder preview were cancelled through authenticated APIs. Subsequent runs used disposable databases at localhost:4338.
 
 The latest manual controls are served at localhost:4322. Screenshots are in `output/decision-intelligence/manual-controls/`. The previous live research and finalized report remain preserved; no live-provider call was needed for the execution-control change.
+
+## Premium UI and research motion - 2 December 2026
+
+The founder requested a richer research experience in the existing royal-blue theme. New presentation files add an SVG intelligence scene, layered orbit and scanning motion, interactive business/customer/competitor/market areas, refined evidence cards and workflow surfaces. Backend research, financial logic, provider settings and stored analysis data remain unchanged by this UI work.
+
+- The production build and TypeScript verification passed. The existing approximately 994 kB main-bundle warning remains; no dependency or lockfile change was made.
+- Five focused browser cases passed together: both manual Start/1x/Next cases plus research-event presentation, cancellation, failure, reduced motion and completed research. After final copy refinement, all three research cases passed again (16.5 seconds).
+- Checks cover interactive research areas with mouse and keyboard, research-log Escape dismissal and focus restoration, pausing continuous animation when the document is hidden, preserving source URLs and query metadata, and containment at 1366 x 768, 1920 x 1080 and 390 x 844. Unknown query details remain explicitly unknown.
+- A separate genuine Azure research test passed (44.5 seconds). The fictional CampusBite profile returned 30 source URLs and two observed search operations. One operation exposed query text; the missing query was not invented. External research and the saved `live` mode were verified, and continuous motion stopped after completion.
+- The genuine run is separate from the founder's earlier preserved experiment and report. Evidence, active and completed screenshots, the full recording and a 12-second cropped animation excerpt are in `output/premium-research/`. The excerpt shows real processing from that test, not a mock provider timeline. The live test preceded a copy-only refinement of user-facing phase descriptions and singular/plural labels; provider logic, visuals and authoritative data were unchanged by that refinement.
+
+Manual Start, 1x pacing and both Next gates remain in place. Main, Render and Cyntrova remain untouched. The founder preview continues at localhost:4322; the disposable localhost:4338 test instance is stopped after validation.

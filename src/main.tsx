@@ -12,4 +12,6 @@ import './research-motion.css';
 import './correction-journey.css';
 import './experience-v2.css';
 import './decision-intelligence.css';
+import './workspace-premium.css';
+import './research-premium.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

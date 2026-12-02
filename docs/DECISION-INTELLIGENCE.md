@@ -21,6 +21,12 @@ After founder review, the execution flow is explicitly user-controlled. **Open m
 
 `simulationSession()` and the full-speed engine share one synchronous weekly kernel. A completed representative is reused exactly once in its matching ensemble. Reset produces a new experiment identity, stale controls are rejected, and monotonic job snapshot versions prevent older acknowledgements from replacing newer streamed state. Playback is labelled separately from live worker execution.
 
+## Premium research presentation
+
+The research workspace uses scalable SVG graphics with layered orbital motion, a processing sweep and interactive research areas. The business context is supplied by the project; search and source counts come from observed research events. Topic selection changes the context being inspected, not the provider's research state. No search, source, finding or progress percentage is invented by the animation.
+
+Continuous motion stops on completion, cancellation, failure, hidden tabs and reduced-motion preferences. The research record supports keyboard focus and Escape dismissal. The same royal-blue workflow theme refines controls, scientific inputs, simulation surfaces, dashboard panels and budget tables without changing their calculations or actions.
+
 ## Budget methodology
 
 Budget planning is independent of the ABM. No spend-to-p/q mapping, rupee ROI, profit prediction or validated paid-customer forecast is inferred from an adoption coefficient.

@@ -35,10 +35,18 @@ test('observable searches and sources animate as they arrive and stop on cancell
   await page.route('**/api/projects/'+p.id+'/research',r=>r.fulfill({status:202,json:job}));
   await page.goto('/app/projects/'+p.id+'/research');await page.getByRole('button',{name:'Research my market',exact:true}).click();
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','running');
-  await expect(page.getByText('Waiting for provider search metadata.',{exact:true})).toBeVisible();
+  await expect(page.getByText('Waiting for returned search details.',{exact:true})).toBeVisible();
   await expect(page.getByTestId('research-search')).toHaveCount(0);
   await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','v2-orbit');
   await expect(page.locator('.v2-evidence-flow').first()).toHaveCSS('animation-name','v2-evidence');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','rp-radar');
+  await expect(page.locator('.rp-core')).toHaveCSS('animation-name','rp-core-breathe');
+  await page.getByRole('button',{name:'Inspect customers',exact:true}).click();await expect(page.locator('.rp-context-detail')).toContainText(p.company.audience);
+  await page.getByRole('button',{name:'Inspect market',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.locator('.rp-context-detail')).toContainText(p.company.geography);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  await expect(page.getByTestId('premium-intelligence')).toHaveAttribute('data-animating','false');await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});
+  await expect(page.getByTestId('premium-intelligence')).toHaveAttribute('data-animating','true');
   const diagram=await page.locator('.v2-intelligence>svg').boundingBox(),caption=await page.locator('.v2-intelligence-bottom').boundingBox();
   expect(diagram!.y+diagram!.height).toBeLessThanOrEqual(caption!.y+1);
   expect(caption!.y+caption!.height).toBeLessThanOrEqual(768);
@@ -52,6 +60,12 @@ test('observable searches and sources animate as they arrive and stop on cancell
   job.activities!.push(activity({id:'web-2',kind:'search',state:'running',title:'Web search',query:'small team workflow software comparison'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search')).toHaveCount(2);
   await expect(page.getByTestId('research-search').last()).toContainText('small team workflow software comparison');
+  for(const size of [{name:'laptop',width:1366,height:768},{name:'desktop',width:1920,height:1080},{name:'mobile',width:390,height:844}]){
+    await page.setViewportSize(size);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const bounds=await page.locator('.premium-intelligence').boundingBox();for(const card of await page.locator('.rp-topic-card').all()){const box=await card.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(bounds!.x);expect(box!.x+box!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width);}
+    await page.screenshot({path:resolve('output/premium-research/active-'+size.name+'.png'),fullPage:true});
+  }
+  await page.setViewportSize({width:1366,height:768});await page.getByRole('button',{name:'Full log',exact:true}).click();await expect(page.getByRole('dialog',{name:'Full research log'})).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Full log',exact:true})).toBeFocused();
   await page.getByTestId('research-activity').screenshot({path:resolve('output/ui-motion-restoration/research-active.png')});
   await page.route('**/api/jobs/animation-fixture/cancel',r=>r.fulfill({status:202,json:{ok:true}}));
   await page.getByRole('button',{name:'Cancel research',exact:true}).click();
@@ -59,6 +73,7 @@ test('observable searches and sources animate as they arrive and stop on cancell
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','cancelled');
   await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','none');
   await expect(page.locator('.v2-evidence-flow').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');await expect(page.locator('.rp-core')).toHaveCSS('animation-name','none');
   await expect(page.getByText('team planning software adoption India',{exact:true})).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -70,6 +85,7 @@ test('research failure preserves evidence and reduced-motion mobile keeps all up
   await page.goto('/app/projects/'+p.id+'/research');await page.getByRole('button',{name:'Research my market',exact:true}).click();
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','running');
   await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');await expect(page.locator('.rp-core')).toHaveCSS('animation-name','none');
   job.activities!.push(activity({id:'web-1',kind:'search',state:'completed',title:'Web search',query:'a long market query that remains visible on a narrow mobile screen'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search')).toContainText('a long market query');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
