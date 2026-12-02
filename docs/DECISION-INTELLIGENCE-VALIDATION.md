@@ -78,3 +78,17 @@ The interrupted delivery was resumed in the existing worktree and branch. No pro
 No fresh live-provider request was made during the resumed verification. The successful live research and interpretation described above belong to the preserved acceptance run on this same product source; the new controlled run is reported separately.
 
 Additional local, ignored evidence is in `output/decision-intelligence/resume-verification.json` and `output/decision-intelligence/resume-pdf-review/`. Main, Render, the existing V2 worktree and all Cyntrova files remain outside this release. The isolated localhost instance stays running for founder review.
+
+## Founder-requested manual simulation controls - 2 December 2026
+
+The founder requested explicit Start and Next actions after noticing that automatic execution moved too quickly into the dashboard. This supersedes the automatic business progression described in the original acceptance run.
+
+- Opening a simulation now prepares week zero and waits. The default execution rate is 1x: one simulated week per second. Start, pause, resume and weekly stepping control the existing worker.
+- Completing the representative leaves it on screen. Next starts repeated comparisons at full computation speed. Completed comparisons stay on screen until Next opens the saved business decision, including after refresh.
+- No adoption equations, seeded calculations, budget logic, stored report fields, authentication, ownership guards, provider configuration or production configuration were changed.
+- All 76 backend/scientific tests passed. The updated decision API test verifies no unsolicited calculation, default pacing, rejected premature comparisons, ownership, explicit comparison start and unchanged financial/report consistency. The original 24 seeded references remain exact.
+- TypeScript and the production build passed. Credential scanning passed.
+- The new desktop/mobile browser cases verify both navigation gates and refresh without changing history. The 18 controlled browser cases all have passing runs: 16 passed together; two that hit the shared test API request limit passed in a fresh isolated test instance (2 passed, 36.5 seconds). Request limits and assertions were preserved.
+- An initial browser helper incorrectly skipped a temporarily disabled Start while a speed acknowledgement was pending. The helper now waits for readiness, and failed journey fixtures cancel their own jobs. Only the two identified failed fixture jobs on the founder preview were cancelled through authenticated APIs. Subsequent runs used disposable databases at localhost:4338.
+
+The latest manual controls are served at localhost:4322. Screenshots are in `output/decision-intelligence/manual-controls/`. The previous live research and finalized report remain preserved; no live-provider call was needed for the execution-control change.

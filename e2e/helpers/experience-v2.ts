@@ -15,12 +15,16 @@ export async function prepareResearch(page:Page,p:Project,mode:'sample'|'live'='
 }
 export async function prepared(page:Page,existing=false){await signup(page);const p=await createProject(page,existing);await page.request.put('/api/projects/'+p.id+'/observations',{headers:{Origin:origin},data:[]});return await prepareResearch(page,p);}
 export async function finishLab(page:Page){
- await expect(page.getByTestId('interactive-laboratory').or(page.getByTestId('decision-dashboard'))).toBeVisible({timeout:30000});if(await page.getByTestId('decision-dashboard').isVisible())return;
- const jobId=page.url().includes('/simulation/')?page.url().split('/').at(-1):undefined;
- if(jobId){const j=await (await page.request.get('/api/jobs/'+jobId)).json();if(j.businessFlow){await expect(page.getByTestId('decision-dashboard')).toBeVisible({timeout:90000});return;}}
- await expect(page.getByTestId('interactive-laboratory')).toBeVisible();await page.getByLabel('Execution rate',{exact:true}).selectOption('50');
- if(await page.getByRole('button',{name:'Run',exact:true}).count())await page.getByRole('button',{name:'Run',exact:true}).click();else if(await page.getByRole('button',{name:'Resume',exact:true}).count())await page.getByRole('button',{name:'Resume',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Your experiment is complete.',exact:true})).toBeVisible({timeout:30000});await page.getByRole('button',{name:/^Compare \d+ runs \/ scenario$/}).click();await expect(page.getByTestId('decision-dashboard')).toBeVisible({timeout:90000});
+ await expect(page.getByTestId('interactive-laboratory').or(page.getByTestId('statistical-computation')).or(page.getByTestId('decision-dashboard'))).toBeVisible({timeout:30000});if(await page.getByTestId('decision-dashboard').isVisible())return;
+ if(await page.getByTestId('interactive-laboratory').isVisible()){
+   const rate=page.getByLabel('Execution rate',{exact:true});await rate.selectOption('50');await expect(rate).toBeEnabled();
+   const state=await page.getByTestId('interactive-laboratory').getAttribute('data-state');
+   if(state!=='running'&&state!=='representative-complete')await page.getByRole('button',{name:/^(Start simulation|Run|Resume)$/}).click();
+   await expect(page.getByRole('heading',{name:'Your experiment is complete.',exact:true})).toBeVisible({timeout:30000});
+   await page.getByRole('button',{name:/^(Compare \d+ runs \/ scenario|Next: compare growth outcomes)$/}).click();
+ }
+ await expect(page.getByTestId('statistical-computation')).toHaveAttribute('data-state','complete',{timeout:90000});
+ await page.getByRole('button',{name:'Next: business decision',exact:true}).click();await expect(page.getByTestId('decision-dashboard')).toBeVisible({timeout:30000});
 }
 export async function startLab(page:Page,p:Project){
  const current=await (await page.request.get('/api/projects/'+p.id)).json() as Project;

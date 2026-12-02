@@ -1,6 +1,6 @@
 # Decision Intelligence local acceptance release
 
-This branch makes the business objective the default experience: business and objective, market research, reviewed model inputs, automatically running adoption analysis, and an integrated decision dashboard. The Scientific Lab opens the same saved experiment and exposes its parameters, network comparisons, recorded agent states, distributions and controlled calculations.
+This branch makes the business objective the default experience: business and objective, market research, reviewed model inputs, user-controlled adoption analysis, and an integrated decision dashboard. The Scientific Lab opens the same saved experiment and exposes its parameters, network comparisons, recorded agent states, distributions and controlled calculations.
 
 ## Isolation and local operation
 
@@ -13,9 +13,11 @@ This branch makes the business objective the default experience: business and ob
 
 Run `npm run build`, then `./scripts/start-decision-intelligence.ps1` from this worktree. The launcher validates the branch and local isolation settings, starts a hidden background process using an absolute source path, and records its identity in `output/decision-intelligence/process.json`. Use `./scripts/stop-decision-intelligence.ps1` to stop only that recorded instance. Stop a running calculation through the application before stopping the server; interrupted operations are recovered as failed on restart and completed results remain preserved.
 
-## Static simulation root cause
+## Static simulation root cause and current execution flow
 
-The previous preview created a paused representative worker when the primary business action was clicked. The screen stayed at week zero until a second Run command. Separately, cached population geometry could overwrite the new streamed run during rendering. The business mode now automatically starts the real weekly calculation and then computes repeated comparisons. Cached reuse retains only geometry, while current run states and aggregates remain authoritative. Scientific mode retains deliberate manual execution gates.
+The earlier static preview created a paused representative worker without making the required second action clear. Separately, cached population geometry could overwrite the new streamed run during rendering. Cached reuse now retains only geometry, while current run states and aggregates remain authoritative.
+
+After founder review, the execution flow is explicitly user-controlled. **Open my simulation** prepares a seeded population at week zero. **Start simulation** begins genuine computation at the default **1x**, meaning one simulated week per second. Pause, resume, weekly stepping and faster execution rates continue to control the worker. Completing the representative run leaves it on screen; **Next: compare growth outcomes** starts the full-speed repeated comparisons. When those finish, the saved comparison remains visible until **Next: business decision** is clicked. Refreshing a completed simulation retains this final navigation gate. Scientific Lab uses the same worker and manual gates.
 
 `simulationSession()` and the full-speed engine share one synchronous weekly kernel. A completed representative is reused exactly once in its matching ensemble. Reset produces a new experiment identity, stale controls are rejected, and monotonic job snapshot versions prevent older acknowledgements from replacing newer streamed state. Playback is labelled separately from live worker execution.
 
