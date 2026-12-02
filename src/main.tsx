@@ -10,4 +10,6 @@ import './adoptra-brand.css';
 import './auth-panel.css';
 import './research-motion.css';
 import './correction-journey.css';
+import './experience-v2.css';
+import './decision-intelligence.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);
