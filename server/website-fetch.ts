@@ -3,6 +3,7 @@ import {request} from 'node:https';
 import {BlockList,isIP} from 'node:net';
 import {createHash} from 'node:crypto';
 import {readWebsiteBody} from './website-response.ts';
+import {websiteMetadata} from './website-metadata.ts';
 import {normalizeIntakeUrl,type WebsitePage} from '../src/core/website-intake.ts';
 
 const blocked=new BlockList();
@@ -36,7 +37,9 @@ export async function publicGet(raw:string,signal:AbortSignal,network:WebsiteNet
 }
 const decode=(text:string)=>text.replace(/&#(x[0-9a-f]+|\d+);/gi,(_,value:string)=>{const n=value[0].toLowerCase()==='x'?parseInt(value.slice(1),16):Number(value);return n>0&&n<=0x10ffff?String.fromCodePoint(n):' ';}).replace(/&(?:amp|nbsp|quot|apos|lt|gt);/g,value=>({'&amp;':'&','&nbsp;':' ','&quot;':'"','&apos;':"'",'&lt;':'<','&gt;':'>'}[value]!));
 export function htmlText(html:string){return decode(html.replace(/<!--[^]*?-->/g,' ').replace(/<(script|style|noscript|svg|template)\b[^>]*>[^]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();}
-export function publicLinks(html:string,base:string){const result=new Set<string>();for(const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)){try{const url=new URL(decode(match[1]??match[2]??match[3]),base);if(url.origin!==new URL(base).origin||url.pathname.split('/').some(segment=>decodeURIComponent(segment).startsWith('.'))||/(?:^|\/)(?:api|admin|login|logout|account|checkout|cart|auth|privacy|terms|careers)(?:\/|$)/i.test(url.pathname)||/\.(?:pdf|zip|exe|js|css|png|jpe?g|gif|svg|webp|mp4)$/i.test(url.pathname))continue;result.add(normalizeIntakeUrl(url.toString()));}catch{/* Non-public links are not intake candidates. */}}return [...result].slice(0,80);}
+function publicPage(raw:string,base:string){try{const url=new URL(decode(raw),base);if(url.hostname.replace(/^www\./,'')!==new URL(base).hostname.replace(/^www\./,'')||url.pathname.split('/').some(segment=>decodeURIComponent(segment).startsWith('.'))||/(?:^|\/)(?:api|admin|login|logout|account|checkout|cart|auth|privacy|terms|careers)(?:\/|$)/i.test(url.pathname)||/\.(?:xml|pdf|zip|exe|js|css|png|jpe?g|gif|svg|webp|mp4)$/i.test(url.pathname))return;return normalizeIntakeUrl(url.toString());}catch{return;}}
+export function publicLinks(html:string,base:string){const result=new Set<string>();for(const match of html.matchAll(/<a\b[^>]*\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)){const url=publicPage(match[1]??match[2]??match[3],base);if(url)result.add(url);}return [...result].slice(0,80);}
+export function sitemapLinks(xml:string,base:string){const result=new Set<string>();for(const match of xml.matchAll(/<loc\b[^>]*>([^]*?)<\/loc>/gi)){const url=publicPage(match[1].trim(),base);if(url)result.add(url);if(result.size>=40)break;}return [...result];}
 export function robotsAllows(text:string,path:string){
   const groups:{agents:string[];rules:{allow:boolean;path:string}[]}[]=[];let group=groups[0];
   for(const raw of text.split(/\r?\n/)){const line=raw.split('#')[0].trim(),match=line.match(/^(user-agent|allow|disallow):\s*(.*)$/i);if(!match)continue;if(match[1].toLowerCase()==='user-agent'){if(!group||group.rules.length){group={agents:[],rules:[]};groups.push(group);}group.agents.push(match[2].toLowerCase());}else if(group&&match[2])group.rules.push({allow:match[1].toLowerCase()==='allow',path:match[2]});}
@@ -51,9 +54,15 @@ export async function crawlWebsite(raw:string,signal:AbortSignal,onPage:(page:We
   while(queue.length&&pages.length<8&&Date.now()-start<30000){
     signal.throwIfAborted();const url=queue.shift()!;if(seen.has(url))continue;seen.add(url);if(!robotsAllows(robots,new URL(url).pathname)){limitations.push('A page was excluded by the website crawl policy.');continue;}
     try{const page=await publicGet(url,signal,network,initial,path=>robotsAllows(robots,path));if(page.status!==200||!/(?:text\/html|application\/xhtml\+xml)/i.test(page.headers['content-type']??'')){limitations.push('A linked page was unavailable or was not public HTML.');continue;}
-      const text=htmlText(page.body).slice(0,7000);if(text.length<80){limitations.push('A page had insufficient readable text; JavaScript-only content is not executed.');continue;}
+      const visible=htmlText(page.body),metadata=websiteMetadata(page.body,htmlText),text=(visible.length<80?[metadata,visible]:[visible,metadata]).join(' ').replace(/\s+/g,' ').trim().slice(0,7000);if(text.length<80){limitations.push('A page had insufficient readable text or published metadata; JavaScript-only content is not executed.');continue;}
+      if(visible.length<80)limitations.push('Some pages were read from published descriptions and business schema. Interactive JavaScript content was not executed.');
       const item={url:page.url,title:htmlText(page.body.match(/<title\b[^>]*>([^]*?)<\/title>/i)?.[1]??new URL(page.url).pathname).slice(0,200),text,sha256:createHash('sha256').update(page.body).digest('hex')};pages.push(item);onPage(item);
-      const candidates=publicLinks(page.body,page.url).sort((a,b)=>Number(/about|product|service|pricing|solution|features|faq|contact|customer|use-case/i.test(b))-Number(/about|product|service|pricing|solution|features|faq|contact|customer|use-case/i.test(a)));queue.push(...candidates.filter(candidate=>!seen.has(candidate)&&!queue.includes(candidate)));
+      let candidates=publicLinks(page.body,page.url);
+      if(!candidates.length&&pages.length===1){
+        const hints=[...robots.matchAll(/^sitemap:\s*(\S+)/gim)].map(match=>match[1]).slice(0,2);if(!hints.length)hints.push(new URL('/sitemap.xml',page.url).toString());
+        for(const hint of hints){try{const map=await publicGet(hint,signal,network,initial,path=>robotsAllows(robots,path));if(map.status===200&&/<urlset\b/i.test(map.body))candidates.push(...sitemapLinks(map.body,initial).filter(url=>new URL(url).pathname!==new URL(initial).pathname));}catch(error){if(signal.aborted)throw error;limitations.push('A published sitemap could not be read within the safe limits.');}}
+      }
+      candidates.sort((a,b)=>Number(/about|product|service|pricing|solution|features|faq|contact|customer|use-case/i.test(b))-Number(/about|product|service|pricing|solution|features|faq|contact|customer|use-case/i.test(a)));queue.push(...candidates.filter(candidate=>!seen.has(candidate)&&!queue.includes(candidate)));
     }catch(error){if(signal.aborted)throw error;if(!pages.length)throw error;limitations.push('A linked page could not be read within the safe limits.');}
   }
   if(!pages.length)throw Error('No readable public business pages were found. Enter the business details manually.');
