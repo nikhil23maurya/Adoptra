@@ -14,4 +14,6 @@ import './experience-v2.css';
 import './decision-intelligence.css';
 import './workspace-premium.css';
 import './research-premium.css';
+import './business-intake.css';
+import './website-research.css';
 createRoot(document.getElementById('root')!).render(<React.StrictMode><App/></React.StrictMode>);

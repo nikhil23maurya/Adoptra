@@ -1,0 +1,34 @@
+# Business intake acceptance — 2 December 2026
+
+Verified in `C:\Users\nikhi\Projects\Adoptra-decision-intelligence`, branch `feature/adoptra-decision-intelligence`. This is a local Adoptra delivery. No Cyntrova or production deployment change is included.
+
+## Results
+
+- All 83 backend/scientific tests passed, with zero failures or skips. Coverage includes existing authentication, CSRF, ownership, historical/report consistency, financial calculations and original seeded references, plus website URL/DNS/redirect/robots safety, idempotency, quoted evidence, account isolation, cancellation, financial-field injection and objective framing.
+- TypeScript and the final production build passed. The existing dependency annotation notices and approximately 1 MB application bundle warning remain. Dependencies and lockfiles are unchanged.
+- All 13 distinct controlled browser cases have passing runs in bounded batches: three intake cases, four business journeys, account controls, two manual simulation cases and three research-motion cases. The latest five-case run passed after introducing the dedicated website scene: website autofill, manual preservation, required target and bare-domain normalization, saved dashboard inspection, and desktop/mobile Start/1x/Next controls. Website-scene checks also verify reduced motion, completed motion, separation from the market-research component and containment at 1366x768, 1920x1080 and 390x844.
+- One genuine website + configured Azure acceptance run passed in approximately 1.4 minutes. Eight Plausible public pages yielded eleven qualitative suggestions with matching source quotes. Manual name and geography were preserved. Budget, product price and customer target stayed unknown. The owned evidence persisted into the business, real market research and immutable simulated result context. Dashboard strategy/week inspection left saved history unchanged.
+- The live provider run preceded the final presentation-only website scene, immediate saved-chart rendering and bare-domain save refinement. The final scene was checked with controlled provider events; the backend extraction and evidence pipeline stayed unchanged. The saved live dashboard was subsequently captured from the final build at all three viewports without another provider request, and its complete project payload remained byte-identical.
+- Configured-credential scans cover the final frontend and staged changes. Ignored credentials, databases, diagnostics and browser artifacts are excluded from the commit.
+
+## Corrections found during acceptance
+
+The first live response supplied multiple suggestions for some fields. The extraction contract now uses a strict object with one nullable entry per qualitative field, preventing duplicate field suggestions. Invalid financial keys are rejected. Unsupported source quotes remain excluded.
+
+A browser assertion incorrectly treated the calculation interval as a gap in saved weekly observations. It now verifies the actual stored week at the next point; the simulation engine was not changed. Separate browser runs now use separate artifact directories to prevent trace-file contention. Request limits and containment assertions were preserved.
+
+## Files and protected scope
+
+New website pipeline files: `server/website-fetch.ts`, `server/website-intake.ts`, `src/core/website-intake.ts`. New UI files: `BusinessProfileFields.tsx`, `WebsiteIntakePanel.tsx`, `WebsiteResearchScene.tsx`, `DashboardInsights.tsx`, `business-intake.css`, `website-research.css`. Objective framing is in `src/core/business-objective.ts`.
+
+Integration changes are limited to project/evidence and recommendation extension points in `server/app.ts` and `server/research.ts`, frontend onboarding/dashboard wiring, shared optional payload types and stylesheet imports. Existing browser fixtures now supply the required business description. New tests are `website-intake.test.ts`, `website-intake-failure.test.ts`, `business-objective.test.ts`, `business-intake.spec.ts` and the explicitly gated `website-live.spec.ts`.
+
+Authentication and permission internals, scientific equations/workers, financial services, existing saved results, reports, database tables, production configuration, provider configuration, dependencies, Cyntrova, main and Render were not modified. Website intake uses existing ownership, audit and job interfaces. The original founder project payloads are checked before and after restarting the isolated preview.
+
+## Artifacts and limits
+
+Local evidence is under `output/business-intake/`: `live-acceptance.json`, `final-visual-check.json`, `founder-preservation.json`, source-backed profile and live-research captures, final `website-scene-*` and `verified-dashboard-*` screenshots, and separate browser test directories.
+
+Website reading is bounded to eight relevant public HTML pages and does not execute JavaScript. Sparse, blocked or oversized sites require manual details. Website claims need review and do not establish customer counts, budgets, conversion, launch status or financial performance. Objectives change decision framing and actions rather than forcing different simulated numbers.
+
+The local preview remains at http://localhost:4322. The disposable browser-test instance is stopped after validation.
