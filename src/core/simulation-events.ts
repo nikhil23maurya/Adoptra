@@ -1,7 +1,7 @@
 import type {Params,Run,WeekData} from './types.ts';
 import {populationLayout,type Population} from './population.ts';
 export type AgentChange={id:number;state:1|2|3};
-type Identity={experimentId:string;scenario:'baseline';seed:number};
+type Identity={experimentId:string;scenario:string;seed:number};
 export type SimulationEvent=
   | (Identity&{type:'population';params:Params;graph:number[][];changes:AgentChange[];statistics:WeekData})
   | (Identity&{type:'week';week:number;changes:AgentChange[];statistics:WeekData})
@@ -32,5 +32,7 @@ export function streamedPopulation(snapshot:SimulationSnapshot,layout?:Pick<Popu
   for(const threshold of ['25','50','75','90'])milestones[threshold]=series.find(s=>s.percentage>=Number(threshold))?.week??null;
   const graph=snapshot.graph,networkStats=snapshot.params.topology==='fully-mixed'?{meanDegree:snapshot.params.n-1,maxDegree:snapshot.params.n-1,isolated:0}:{meanDegree:graph.reduce((sum,g)=>sum+g.length,0)/graph.length,maxDegree:Math.max(...graph.map(g=>g.length)),isolated:graph.filter(g=>!g.length).length};
   const run:Run={seed:snapshot.seed,series,milestones,final:end.percentage,external:series.reduce((sum,s)=>sum+s.external,0),peer:series.reduce((sum,s)=>sum+s.peer,0),agents:{adoptionWeek,classification},networkStats};
-  return {params:snapshot.params,graph,run,...(layout??populationLayout(graph,snapshot.params,snapshot.seed))};
+  // A caller may pass a full previous Population. Carry over geometry only.
+  const geometry=layout?{positions:layout.positions,groups:layout.groups,hubs:layout.hubs}:populationLayout(graph,snapshot.params,snapshot.seed);
+  return {params:snapshot.params,graph,run,...geometry};
 }

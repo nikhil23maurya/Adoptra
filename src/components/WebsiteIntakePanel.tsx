@@ -1,0 +1,29 @@
+import {useEffect,useRef,useState} from 'react';
+import {Globe,ArrowRight,Square,Check,Link2} from 'lucide-react';
+import {operation,api,send} from '../api.ts';
+import {normalizeIntakeUrl,type WebsiteIntake} from '../core/website-intake.ts';
+import type {Company} from '../core/types.ts';
+import type {Job} from '../core/activity.ts';
+import {WebsiteResearchScene} from './WebsiteResearchScene.tsx';
+
+export function WebsiteIntakePanel({company,onWebsite,onResult,onBusy}:{company:Company;onWebsite:(value:string)=>void;onResult:(result:WebsiteIntake)=>void;onBusy:(busy:boolean)=>void}){
+  const [job,setJob]=useState<Job|null>(null),[starting,setStarting]=useState(false),[error,setError]=useState('');
+  const alive=useRef(true),latest=useRef<Job|null>(null),handled=useRef(false),cancelled=useRef(false),callbacks=useRef({onResult,onBusy});callbacks.current={onResult,onBusy};
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;if(latest.current?.status==='running')void send('/jobs/'+latest.current.id+'/cancel',{}).catch(()=>null);};},[]);
+  const receive=(next:Job)=>{if(!alive.current||next.id!==latest.current?.id)return;latest.current=next;setJob(next);if(next.status!=='running'){callbacks.current.onBusy(false);if(next.status==='complete'&&next.websiteIntake&&!handled.current&&!cancelled.current){handled.current=true;callbacks.current.onResult(next.websiteIntake);}}};
+  useEffect(()=>{if(!job||job.status!=='running')return;const stream=new EventSource('/api/jobs/'+job.id+'/events');let poll:ReturnType<typeof setInterval>|undefined;stream.addEventListener('snapshot',event=>{try{receive(JSON.parse((event as MessageEvent).data));}catch{setError('The website read could not be displayed. Your existing details are preserved.');}});stream.onerror=()=>{if(!poll)poll=setInterval(()=>{void api<Job>('/jobs/'+job.id).then(receive).catch(()=>null);},1500);};stream.onopen=()=>{if(poll){clearInterval(poll);poll=undefined;}};return()=>{stream.close();if(poll)clearInterval(poll);};},[job?.id,job?.status]);
+  const start=async()=>{if(starting||job?.status==='running')return;setError('');let website:string;try{website=normalizeIntakeUrl(company.website);}catch{setError('Enter a public HTTPS business website, such as yourbusiness.com.');return;}setStarting(true);callbacks.current.onBusy(true);cancelled.current=false;handled.current=false;try{const next=await operation('/website-intake',{website});latest.current=next;if(!alive.current){if(next.status==='running')await send('/jobs/'+next.id+'/cancel',{});return;}setJob(next);if(next.status!=='running')receive(next);}catch(error){if(alive.current){setError(error instanceof Error?error.message:'The website could not be read.');callbacks.current.onBusy(false);}}finally{if(alive.current)setStarting(false);}};
+  const running=starting||job?.status==='running';
+  const intelligence=job&&<WebsiteResearchScene job={job} website={company.website}/>;
+  return <section className="website-intake-panel" data-testid="website-intake" data-state={starting?'starting':job?.status??'ready'}>
+    <div className="website-intake-intro"><span className="website-intake-icon"><Globe size={21}/></span><div><h2>Start with your website.</h2><p>Read relevant public pages and fill the business profile with source-backed suggestions.</p></div><span className="website-intake-optional">Optional</span></div>
+    <div className="website-intake-entry"><label>Business website (optional)<input aria-label="Business website (optional)" type="text" inputMode="url" autoCapitalize="none" spellCheck={false} value={company.website} maxLength={300} placeholder="yourbusiness.com" disabled={running} onChange={event=>{onWebsite(event.target.value);setJob(null);latest.current=null;}} onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();void start();}}}/></label><button type="button" className="button dark" disabled={running||!company.website.trim()} onClick={()=>void start()}>{running?'Reading website…':'Fetch business details'}<ArrowRight size={15}/></button></div>
+    <p className="website-intake-note">Up to eight relevant public pages. Existing entries are preserved; financial inputs stay under your control.</p>
+    {(error||job?.error)&&<div className="error" role="alert">{error||job?.error}</div>}
+    {job&&<div className="website-reader"><div className="website-reader-heading"><strong>{job.status==='complete'?'Website profile ready for review':job.status==='running'?'Reading your business website':'Website read stopped'}</strong><span>{job.websiteProgress?.pagesRead??0} public pages read</span>{job.status==='running'&&<button type="button" className="text-button" onClick={()=>{cancelled.current=true;void send('/jobs/'+job.id+'/cancel',{}).catch(()=>setError('Cancellation could not be confirmed.'));}}><Square size={13}/>Cancel website read</button>}</div>{job.status==='running'?intelligence:job.status==='complete'?<details className="website-source-review website-reader-scene"><summary>View the website research workspace</summary>{intelligence}</details>:null}
+      {job.status==='complete'&&<div className="website-intake-success"><Check size={15}/>{cancelled.current?'Suggestions were not applied after your cancellation request.':`${job.websiteIntake?.fields.length??0} website-supported suggestions are ready. Review the filled fields below.`}</div>}
+      {!!job.activities?.some(event=>event.kind==='source')&&<details className="website-source-review"><summary><Link2 size={13}/>Pages actually read</summary>{job.activities.filter(event=>event.kind==='source').map(event=><a key={event.id} href={event.url} target="_blank" rel="noreferrer">{event.title}</a>)}</details>}
+      {!!job.websiteIntake?.limitations.length&&<details className="website-source-review"><summary>Reading limits and details to review</summary>{job.websiteIntake.limitations.map((limitation,index)=><p key={index}>{limitation}</p>)}</details>}
+    </div>}
+  </section>;
+}

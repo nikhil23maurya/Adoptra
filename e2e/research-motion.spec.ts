@@ -28,33 +28,52 @@ async function fixtureStream(page:Page){
 async function snapshot(page:Page,job:Job){await page.evaluate(job=>(window as unknown as {researchSnapshot:(j:unknown)=>void}).researchSnapshot(job),job);}
 
 test('observable searches and sources animate as they arrive and stop on cancellation',async({page})=>{
+  await page.setViewportSize({width:1366,height:768});
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));const p=await ownerProject(page),job=runningJob(p.id);
   await fixtureStream(page);
   await page.route('**/api/config',r=>r.fulfill({json:{aiAvailable:true,webSearch:true,model:'UI fixture'}}));
   await page.route('**/api/projects/'+p.id+'/research',r=>r.fulfill({status:202,json:job}));
   await page.goto('/app/projects/'+p.id+'/research');await page.getByRole('button',{name:'Research my market',exact:true}).click();
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','running');
-  await expect(page.getByText('Waiting for search updates',{exact:true})).toBeVisible();
+  await expect(page.getByText('Waiting for returned search details.',{exact:true})).toBeVisible();
   await expect(page.getByTestId('research-search')).toHaveCount(0);
-  await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','research-orbit');
-  await expect(page.locator('.intelligence-map path').first()).toHaveCSS('animation-name','research-path');
+  await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','v2-orbit');
+  await expect(page.locator('.v2-evidence-flow').first()).toHaveCSS('animation-name','v2-evidence');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','rp-radar');
+  await expect(page.locator('.rp-core')).toHaveCSS('animation-name','rp-core-breathe');
+  await page.getByRole('button',{name:'Inspect customers',exact:true}).click();await expect(page.locator('.rp-context-detail')).toContainText(p.company.audience);
+  await page.getByRole('button',{name:'Inspect market',exact:true}).focus();await page.keyboard.press('Enter');await expect(page.locator('.rp-context-detail')).toContainText(p.company.geography);
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  await expect(page.getByTestId('premium-intelligence')).toHaveAttribute('data-animating','false');await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');
+  await page.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'));});
+  await expect(page.getByTestId('premium-intelligence')).toHaveAttribute('data-animating','true');
+  const diagram=await page.locator('.v2-intelligence>svg').boundingBox(),caption=await page.locator('.v2-intelligence-bottom').boundingBox();
+  expect(diagram!.y+diagram!.height).toBeLessThanOrEqual(caption!.y+1);
+  expect(caption!.y+caption!.height).toBeLessThanOrEqual(768);
   job.activities!.push(activity({id:'web-1',kind:'search',state:'running',title:'Web search'}));await snapshot(page,job);
-  await expect(page.getByTestId('research-search').first()).toContainText('Query details have not been supplied');
+  await expect(page.getByTestId('research-search').first()).toContainText('Query metadata not supplied');
   job.activities![3]=activity({id:'web-1',kind:'search',state:'completed',title:'Web search',query:'team planning software adoption India'});
   job.activities!.push(activity({id:'source:https://example.org/evidence',kind:'source',state:'completed',title:'QA source supplied by fixture',url:'https://example.org/evidence'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search').first()).toContainText('team planning software adoption India');
   await expect(page.getByTestId('research-search').first()).toHaveAttribute('data-state','completed');
-  await expect(page.locator('.source-discovery-card')).toHaveAttribute('href','https://example.org/evidence');
+  await expect(page.locator('.v2-source')).toHaveAttribute('href','https://example.org/evidence');
   job.activities!.push(activity({id:'web-2',kind:'search',state:'running',title:'Web search',query:'small team workflow software comparison'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search')).toHaveCount(2);
   await expect(page.getByTestId('research-search').last()).toContainText('small team workflow software comparison');
+  for(const size of [{name:'laptop',width:1366,height:768},{name:'desktop',width:1920,height:1080},{name:'mobile',width:390,height:844}]){
+    await page.setViewportSize(size);await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const bounds=await page.locator('.premium-intelligence').boundingBox();for(const card of await page.locator('.rp-topic-card').all()){const box=await card.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(bounds!.x);expect(box!.x+box!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width);}
+    await page.screenshot({path:resolve('output/premium-research/active-'+size.name+'.png'),fullPage:true});
+  }
+  await page.setViewportSize({width:1366,height:768});await page.getByRole('button',{name:'Full log',exact:true}).click();await expect(page.getByRole('dialog',{name:'Full research log'})).toBeVisible();await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Full log',exact:true})).toBeFocused();
   await page.getByTestId('research-activity').screenshot({path:resolve('output/ui-motion-restoration/research-active.png')});
   await page.route('**/api/jobs/animation-fixture/cancel',r=>r.fulfill({status:202,json:{ok:true}}));
-  await page.getByRole('button',{name:'Stop research',exact:true}).click();
+  await page.getByRole('button',{name:'Cancel research',exact:true}).click();
   job.status='cancelled';job.error='Research cancelled.';job.endedAt=new Date().toISOString();job.activities=job.activities!.map(a=>a.state==='running'?{...a,state:'failed'}:a);await snapshot(page,job);
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','cancelled');
-  await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','none');
-  await expect(page.locator('.intelligence-map path').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.v2-evidence-flow').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');await expect(page.locator('.rp-core')).toHaveCSS('animation-name','none');
   await expect(page.getByText('team planning software adoption India',{exact:true})).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -65,39 +84,18 @@ test('research failure preserves evidence and reduced-motion mobile keeps all up
   await page.route('**/api/projects/'+p.id+'/research',r=>r.fulfill({status:202,json:job}));
   await page.goto('/app/projects/'+p.id+'/research');await page.getByRole('button',{name:'Research my market',exact:true}).click();
   await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','running');
-  await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.v2-engine-orbit').first()).toHaveCSS('animation-name','none');
+  await expect(page.locator('.rp-radar')).toHaveCSS('animation-name','none');await expect(page.locator('.rp-core')).toHaveCSS('animation-name','none');
   job.activities!.push(activity({id:'web-1',kind:'search',state:'completed',title:'Web search',query:'a long market query that remains visible on a narrow mobile screen'}));await snapshot(page,job);
   await expect(page.getByTestId('research-search')).toContainText('a long market query');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.getByTestId('research-activity').screenshot({path:resolve('output/ui-motion-restoration/research-mobile.png')});
   job.status='failed';job.error='The AI research stream failed.';job.activities=job.activities!.map(a=>a.state==='running'?{...a,state:'failed'}:a);await snapshot(page,job);
-  await expect(page.getByRole('heading',{name:'Research could not finish',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Research stopped.',exact:true})).toBeVisible();
   await expect(page.getByTestId('research-search')).toContainText('a long market query');
 });
 
-test('recorded human agents are visible directly in results and reconcile to the saved run',async({page})=>{
-  test.setTimeout(120000);const p=await ownerProject(page);
-  const research=await page.request.post('/api/projects/'+p.id+'/research',{headers:{Origin:origin,'Idempotency-Key':randomUUID()},data:{mode:'sample'}});expect(research.status()).toBe(202);
-  const researchJob=await research.json();await expect.poll(async()=>{const r=await page.request.get('/api/jobs/'+researchJob.id);return (await r.json()).status;},{timeout:45000}).toBe('complete');
-  const prepared=await (await page.request.get('/api/projects/'+p.id)).json() as Project;
-  await page.goto('/app/projects/'+p.id+'/research');
-  await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','complete');
-  await expect(page.locator('.research-orbit>span').first()).toHaveCSS('animation-name','none');
-  const params={...prepared.params,n:1000,weeks:26,repetitions:2};
-  const calculation=await page.request.post('/api/projects/'+p.id+'/simulate',{headers:{Origin:origin,'Idempotency-Key':randomUUID()},data:{params}});expect(calculation.status()).toBe(202);
-  const calculationJob=await calculation.json();await expect.poll(async()=>{const r=await page.request.get('/api/jobs/'+calculationJob.id);return (await r.json()).status;},{timeout:60000}).toBe('complete');
-  const saved=await (await page.request.get('/api/projects/'+p.id)).json() as Project,result=saved.history.at(-1)!,baseline=result.scenarios.find(s=>s.id==='baseline')!;
-  await page.goto('/app/projects/'+p.id+'/growth/'+result.id);
-  const view=page.getByTestId('saved-customer-view'),canvas=view.getByTestId('population-canvas');
-  await expect(view).toBeVisible();await expect(canvas).toHaveAttribute('data-agents','1000');await expect(canvas).toHaveAttribute('data-mode','population');
-  await expect(view.locator('.population-instrument')).toHaveAttribute('data-saved-run','true');
-  await view.getByRole('button',{name:'Pause growth',exact:true}).click();const timeline=view.getByLabel('Weeks from the start',{exact:true});await timeline.press('Home');for(let i=0;i<5;i++)await timeline.press('ArrowRight');
-  await expect(canvas).toHaveAttribute('data-week','5');
-  await expect(view.locator('.instrument-telemetry')).toContainText(baseline.runs[0].series[5].cumulative.toLocaleString());
-  await view.getByLabel('Person number',{exact:true}).fill('120');await expect(view.getByRole('heading',{name:'Person 0120',exact:true})).toBeVisible();
-  await view.screenshot({path:resolve('output/ui-motion-restoration/customer-agents.png'),style:'.app-header{visibility:hidden}'});
-  const account=await (await page.request.get('/api/auth/me')).json();
-  writeFileSync(resolve('output/ui-motion-restoration/preview.json'),JSON.stringify({email:account.email,path:'/app/projects/'+p.id+'/growth/'+result.id}));
-  await view.getByRole('button',{name:'Watch customer growth',exact:true}).click();await expect(page).toHaveURL(new RegExp('/live/'+result.id+'$'));
-  await expect(page.getByTestId('population-canvas')).toHaveAttribute('data-agents','1000');
+test('completed research stays separate from model inputs and recorded human replay is optional',async({page})=>{
+ const {prepared,snapshot}=await import('./helpers/experience-v2.ts');const p=await prepared(page);
+ await page.goto('/app/projects/'+p.id+'/research');await expect(page.getByTestId('research-activity')).toHaveAttribute('data-state','complete');await expect(page.locator('.v2-engine-orbit')).toHaveCSS('animation-name','none');await expect(page.getByTestId('model-inputs')).toHaveCount(0);await page.getByRole('button',{name:'Review model inputs',exact:true}).click();await expect(page.getByTestId('model-inputs')).toBeVisible();await expect(page.getByTestId('research-workspace')).toHaveCount(0);await expect(page.getByTestId('coefficient-p')).toHaveAttribute('data-value',String(p.params.p));await expect(page.getByTestId('coefficient-q')).toHaveAttribute('data-value',String(p.params.q));expect((await snapshot(page,p.id)).history).toHaveLength(0);
 });
